@@ -30,6 +30,11 @@ struct GradeReadout {
   float delta = 0;        // rel - target: + = bucket ABOVE grade (cut more), - = below (fill)
   float leftDelta = 0, rightDelta = 0;
   int8_t state = 0;       // +1 above, 0 on grade, -1 below
+  // 3D extras / drawing
+  bool is3D = false;
+  bool approx = false;    // 3D slope used without heading (machine position used instead of tip)
+  float tipElev = 0, targetElev = 0;
+  float slopeArmPct = 0;  // target slope along the arm direction (for the side view)
 };
 
 inline float refHeight(const Solution& s, int8_t ref) {
@@ -61,6 +66,7 @@ inline GradeReadout computeGrade(const Solution& s, const GradeSettings& set, co
   r.leftDelta = (s.tipLeft.z - st.benchH) - targetAt(set, st, s.tipLeft.x);
   r.rightDelta = (s.tipRight.z - st.benchH) - targetAt(set, st, s.tipRight.x);
   r.state = r.delta > set.tolerance ? 1 : (r.delta < -set.tolerance ? -1 : 0);
+  r.slopeArmPct = set.slopePct;
   r.valid = true;
   return r;
 }

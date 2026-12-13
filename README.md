@@ -1,28 +1,33 @@
 # Excavator Grade Control
 
-DIY 2D grade control for a mini excavator (built around a Sunward SWE35UF): gravity sensors on the
-cab, boom, stick, bucket and an optional **tilt / wrist bucket**. An ESP32 in the cab works out where
-the cutting edge is and shows cut/fill on a tablet, like a commercial 2D system. No internet needed.
+DIY grade control for a mini excavator (built around a Sunward SWE35UF):
+**3D with one RTK antenna + NTRIP**, falling back to **2D benchmark mode** indoors or without a fix.
+Gravity sensors on the cab, boom, stick, bucket linkage and an optional **tilt / wrist bucket**, wired on a
+**CAN bus** like the commercial systems. An ESP32 in the cab works out where the cutting edge is and shows
+cut/fill on a tablet.
 
 ```
- [cab node]  [boom node]  [stick node]  [bucket node]  [tilt node]      ESP32 + BNO085 or SCL3300 each
-      \           |            |             |             /
-       `----------+--- ESP-NOW (wireless) ---+------------'
-                              |
-                     [cab controller ESP32]  ---- WiFi AP "GradeControl" ----> tablet browser
-                                                                               http://192.168.4.1
+                         CAN bus (4-wire: 12V, GND, CAN-H, CAN-L, daisy-chained)
+ [controller]──[cab node]──[boom node]──[stick box]──┬── short cable ── [guide-link sensor]
+  ESP32 + CAN      ESP32       ESP32       ESP32     └── short cable ── [tilt sensor]
+  + F9P (UART)    +SCL3300    +SCL3300    +SCL3300        (SCL3300 boards only, tiny boxes)
+      │
+      ├── WiFi AP "GradeControl"  ──> tablet browser  http://192.168.4.1
+      └── WiFi to phone hotspot   ──> NTRIP caster (RTK corrections -> F9P)
 ```
 
-**What it does now (v1, 2D):**
-- Live cutting-edge height with cut/fill against a benchmark, target depth and slope (% along the arm)
-- A light bar and tones (fast high beeps = above grade, steady tone = on grade, low beeps = below), like a laser receiver
-- **Tilt bucket:** shows left/right corner heights, tilt angle and cutting-edge cross slope
-- Bucket sensor either **on the bucket/coupler** or **on the guide link** (better protected; the bucket angle comes from solving the linkage)
-- Bench transfer (hold a point, move the machine, re-touch it, resume)
-- Calibration from the tablet using a tape measure or a digital level, plus a touch-point accuracy check
-- Machine pitch and roll compensation, side-slope lean, and no Euler-angle problems when the stick goes past vertical
+## What it does
 
-**Planned:** 3D with RTK (reuse the AgOpenGPS base, dual antenna for heading), design surfaces, and a rotation sensor for a tiltrotator.
+| | |
+|---|---|
+| **3D** (RTK fixed) | True elevation of the cutting edge. Grade = a point + depth, with optional slope along a direction and cross slope. No benchmark, no bench transfer. Track anywhere and you're still on the same grade. |
+| **Heading from one antenna** | While you swing, the antenna traces a circle around the swing centre. The controller fits that circle (using the cab gyro) and gets heading from it. No second antenna. After you track, one swing of about 90° re-learns it. |
+| **2D HOLD** | If RTK drops out (trees, buildings, cell signal), it keeps the current grade in 2D so you can keep digging. Don't track until the fix is back. |
+| **2D** (indoors / no GNSS) | Benchmark, depth, slope along the arm, bench transfer. |
+| **Tilt / wrist bucket** | Left/right corner cut/fill, tilt angle, cutting-edge cross slope. |
+| **Linkage bucket sensor** | The sensor lives on the guide link (better protected). The bucket angle comes from solving the four-bar linkage, so swapping buckets only means changing the bucket dimensions. |
+| **Tablet** | Big cut/fill, light bar, tones like a laser receiver, side view, status chips (mode, RTK, NTRIP, heading). |
+| **Calibration from the tablet** | Tape measure or digital level per link, cab level, tilt zero, known-elevation check, and a touch-point accuracy check. |
 
 ---
 
@@ -30,46 +35,63 @@ the cutting edge is and shows cut/fill on a tablet, like a commercial 2D system.
 
 | Qty | Part | Notes |
 |---|---|---|
-| 5–6 | ESP32 dev board (ESP32-WROOM, e.g. DevKitC) | One per sensor node plus one for the cab controller |
-| 4–5 | **SCL3300** inclinometer breakout (recommended for boom/stick/bucket) **or** BNO085 | See the sensor notes below |
-| 1 | BNO085 (cab) | Or put it on the controller board itself (`controller_local_bno085`) |
-| — | IP67 enclosures, 12 V→5 V buck converters, M12 or Deutsch connectors | Run power along the hydraulic hose routing |
-| 1 | 18650 cell + TP4056 charger + 5 V boost (bucket/tilt node) | Only if you want that node to have no wires |
-| 1 | Tablet (Android or iPad) with a RAM mount | Any browser works |
+| 4 | ESP32 dev board (ESP32-WROOM, e.g. DevKitC) | Controller, cab node, boom node, stick box |
+| 4 | SN65HVD230 CAN transceiver board (3.3 V) | One per ESP32 |
+| 5–6 | **SCL3300** inclinometer breakout | Cab, boom, stick, guide link, (tilt). BNO085 works too (see below). |
+| 1 | u-blox **F9P** (ArduSimple simpleRTK2B or similar) + survey antenna | Single antenna on the house |
+| — | 4-core oil-resistant cable, Deutsch DT 4-pin plugs, two 120 Ω terminators | The CAN bus |
+| — | 6-core shielded cable + small sealed boxes | Stick box → remote sensors on the guide link and tilt bucket |
+| — | 12 V → 5 V buck converters, IP67 boxes | One per ESP32 node |
+| 1 | Tablet (Android / iPad) with a RAM mount | Any browser |
+| 1 | Phone hotspot or cab LTE router | Internet for NTRIP |
 
 ### Which sensor?
-- **BNO085:** good fused gravity vector with a gyro, but only about 0.3–1° absolute accuracy, and it drifts with temperature.
-  An error of 0.5° on a 2 m boom is about 17 mm, so expect **±2–5 cm** total. That's fine for getting the system working.
-- **SCL3300:** an industrial inclinometer, about 0.01–0.05° and stable over temperature, so expect **about ±1 cm**.
-  Use these on the boom, stick and bucket for real grade work.
-- Both drivers send the same data, so you can swap sensors without changing any settings except calibration.
+- **SCL3300 (recommended):** an industrial inclinometer, about 0.01–0.05° and stable with temperature, so about **±1 cm** at the bucket.
+  It runs over SPI, so **one ESP32 can read up to 3**. The stick box reads the stick sensor plus remote boards on the guide link and the tilt bucket.
+- **BNO085:** fused gravity plus a gyro, but only about 0.3–1° absolute, so expect **±2–5 cm**. One per ESP32 (a library limitation), and I2C only reaches about 30 cm of cable.
+- **Cab gyro:** heading tracking during fast swings uses the cab node's gyro. The SCL3300 has no gyro, so with an SCL3300 cab node the heading
+  learns from the circle alone. That works, but it's slower and noisier. Best option: use a BNO085 on the controller board as the cab sensor
+  (`controller_local_bno085` env), or add one later. The cab's tilt accuracy matters more in 3D, because the antenna is up on the roof.
 
 ### Wiring
-**BNO085 (I2C):** SDA → GPIO21, SCL → GPIO22, 3V3, GND. Address 0x4A or 0x4B, detected automatically.
-**SCL3300 (SPI):** SCK → GPIO18, MISO → GPIO19, MOSI → GPIO23, CS → GPIO5, 3V3, GND.
-**Battery monitor (optional):** a divider into GPIO34. Build with `-DBATTERY_ADC_PIN=34 -DBATTERY_DIVIDER=2.0`.
-You can change the pins with build flags (`BNO_SDA`, `BNO_SCL`, `SCL_CS`, ...).
+
+**CAN bus (every node and the controller):** ESP32 GPIO26 → transceiver CTX, GPIO27 ← CRX, 3V3, GND.
+Run CAN-H/CAN-L as a twisted pair together with 12 V/GND in one 4-core cable, daisy-chained node to node
+(Deutsch DT: 1 = 12 V, 2 = GND, 3 = CAN-H, 4 = CAN-L). Fit a **120 Ω terminator at each end** of the chain: the controller and the last node.
+Most SN65HVD230 boards already have one; remove it on the nodes in the middle. The bus runs at 250 kbit/s.
+
+**SCL3300 (SPI):** SCK 18, MISO 19, MOSI 23, 3V3, GND. Chip-select: **CS 5** for the sensor inside the box, **CS 4** for remote sensor 2
+(guide link), **CS 32** for remote sensor 3 (tilt). Remote sensors use shielded 6-core cable (3V3, GND, SCK, MOSI, MISO, CS) up to
+about 1.5 m, with the shield grounded at the ESP32 end only. The SPI clock is 1 MHz for long cables (`SCL_SPI_HZ`).
+
+**BNO085 (I2C):** SDA 21, SCL 22, 3V3, GND. Keep it on the same board as the ESP32.
+
+**F9P → controller:** F9P TX → ESP32 GPIO16, F9P RX ← GPIO17, GND. On a simpleRTK2B, use the UART1 pins (TX1/RX1) or the XBee socket (UART2).
+The baud rate is found automatically, and by default the controller sets the F9P up for itself (NAV-PVT at 10 Hz plus RTCM input on both UARTs,
+saved to battery-backed RAM). Turn *Auto-configure* off if you'd rather set it up in u-center.
+
+All pins can be changed with build flags (`CAN_TX_PIN`, `GNSS_RX_PIN`, `SCL_CS2`, ...).
 
 ---
 
-## Mounting the sensors
+## Mounting
 
-The sensors measure their angle against gravity, so a node only needs to be **bolted flat** to its link.
-It doesn't need to be on the pin, and it doesn't need to line up exactly; calibration removes the angle error.
-
-| Node | Where | Tips |
+| What | Where | Tips |
 |---|---|---|
-| cab | Upper structure, inside the cab or under a cover | Rigid mount. Not on the seat or the cab's rubber mounts if you can avoid it. |
-| boom | Side of the boom, lower half, beside or under the hose guard | Keep it clear of the cylinder's path. |
-| stick | Side of the stick, upper half | Route the cable alongside the stick hoses. |
-| bucket | **Recommended:** the guide link (the link pinned to the stick), behind a 6–10 mm steel guard. Or on the coupler. | Guide-link mounting means bucket swaps don't matter; enter the bucket dimensions for each bucket. |
-| tilt | On the **tilting part** of the tilt bucket or tilt coupler | Must tilt with the bucket. The `bucket` node must be on a part that does **not** tilt (the guide link or the coupler base). |
+| Antenna | Steel cab roof (magnet mount; the roof is a good ground plane) or a mast on the counterweight | **As far from the swing centre as possible** (heading quality depends on it). Keep it away from the raised boom; on the SWE35 that means left rear of the roof. |
+| cab sensor | Inside the cab, rigid | With the antenna on the cab, the cab sensor should be in the cab too: both move together on the cab rubber mounts. |
+| boom | Side of the boom, lower half | Under or beside the hose guard |
+| stick box (ESP32) | Side of the stick, upper half | Holds the stick sensor plus the connectors for the remote sensors |
+| guide-link sensor | On the guide link (pinned to the stick), behind a 6–10 mm steel guard | Just an SCL3300 board in a tiny potted box |
+| tilt sensor | On the **tilting** part (tilt coupler or tilt bucket) | Needs a plug if it's on a bucket you swap |
 
-Vibration: use rubber-isolated enclosures or a strip of VHB under the board, and keep the board itself rigid inside the box.
+Every sensor reads its angle against gravity, so it only has to be **bolted flat**. It doesn't have to sit on the pin or line up exactly;
+calibration takes out the angle error. Pick the board axes on the tablet (Setup → Machine geometry): "axis along" points along the link away
+from the machine, and "axis up" points to the link's top or cylinder side. Check it: raising the boom should make its angle go up.
 
-**Axis setup (done on the tablet):** for each node, pick which board axis (+X, -Y, ...) points **along the link away from the machine**,
-and which points to the **top / cylinder side** of the link. The axes are printed on the breakout boards. Check it on the Setup page:
-raising the boom should make the boom angle go up, and curling the bucket in should make the bucket angle go down.
+**Measure the antenna position** from the swing centre (centre of the slew ring) in the house frame: forward/back, left/right, and the
+height from the ground under the tracks up to the antenna's phase centre. For most survey antennas that's the base of the antenna plus about 5 cm.
+Afterwards, *Tip on known elevation* trims out the vertical error.
 
 ---
 
@@ -79,74 +101,91 @@ Install [PlatformIO](https://platformio.org/) (the VS Code extension or the CLI)
 
 ```bash
 cd firmware
-pio run -e node_scl3300 -t upload        # or node_bno085
-pio device monitor                        # then type:  role boom   (cab|boom|stick|bucket|tilt)
-pio run -e controller -t upload           # or controller_local_bno085 if the controller carries the cab IMU
-pio test -e native                        # kinematics unit tests on your PC
+pio run -e controller -t upload           # or controller_local_bno085 (cab IMU on the controller board)
+pio run -e node_scl3300 -t upload         # each node (node_bno085 for BNO085 nodes)
+pio device monitor                         # then set roles, e.g. on the stick box:
+                                           #   role stick
+                                           #   role2 bucket     (remote sensor on the guide link)
+                                           #   role3 tilt       (remote sensor on the tilt bucket)
+pio test -e native                         # unit tests for the math on your PC
 ```
 
-Node serial commands (115200 baud): `show`, `role <name>`, `net <id>`, `chan <1-13>`, `tau <s>`, `stream`.
-The node's net id and channel must match the controller's (defaults: net 1, channel 6).
-With the board lying flat, chip side up, `show` should read z ≈ +1. If a BNO085 reads z ≈ -1, build with `-DBNO_GRAVITY_SIGN=-1`.
+Node serial commands (115200 baud): `show`, `role`/`role2`/`role3 <cab|boom|stick|bucket|tilt|none>`, `link <can|radio|both>`,
+`ctrl <mac>`, `net <id>`, `tau <s>`, `stream`. With the board lying flat, chip side up, `show` should read z ≈ +1.
 
-On the tablet, join WiFi **GradeControl** (password `excavate1`; change it under Setup → Network), then open **http://192.168.4.1**.
-Add it to the home screen to get a full-screen app.
+**Optional wireless node:** `link radio` sends over ESP-NOW instead of CAN, for example for a bucket you don't want to wire.
+Then type `ctrl <MAC>`, using the controller's MAC from Setup → Network. The node will find the controller's WiFi channel by itself;
+the controller's channel moves to the hotspot's channel.
+
+On the tablet: join WiFi **GradeControl** (password `excavate1`, change it under Setup → Network) and open **http://192.168.4.1**.
+
+**NTRIP:** under Setup → Hotspot & NTRIP, enter your phone hotspot's name and password plus the caster, port, mountpoint, user and password.
+Leave *Send position to caster* on (VRS networks need it). The top bar shows `NTRIP OK` and `RTK FIX` once it's working.
 
 ---
 
-## Setup and calibration
+## Setup and calibration (2D and 3D)
 
 Park on **flat, level concrete**.
 
-1. **Measure the geometry** (pin centre to pin centre) and enter it under Setup → Machine geometry:
-   - Boom foot pin: how far ahead of the swing centre it is, and its height above the track bottom
-   - Boom foot pin → stick pin, and stick pin → bucket pin
-   - Bucket pin → centre of the cutting edge, and the cutting edge width
-   - Linkage mode only: guide-link pivot position on the stick (relative to the bucket pin), guide link length, H-link length,
-     bucket pin → H-link pin, and the angle between the "bucket pin → H-link pin" line and the "bucket pin → cutting edge" line
-   - Tilt bucket: the tilt axis angle compared with the pin→edge line (often about 0–15°), and where the tilt axis crosses it
-2. **Cab level:** with the machine level, press *Machine is level: set cab level*.
-3. **Boom, stick, bucket (and guide link):** for each one, enter the height of both points above the floor, or an angle from a digital level,
-   and press *Calibrate*. Go in order: boom, then stick, then bucket.
-4. **Tilt zero:** tilt the bucket until a level on the cutting edge reads 0, then press *Cutting edge is level: zero tilt*.
-5. **Check it:** use *Accuracy check*. Touch one solid point with the arm in very different poses. A spread under about 2 cm is good.
-   A big spread that gets worse with reach usually means a wrong length; a constant angle error points to a trim.
+1. **Geometry:** enter pin-to-pin lengths, the boom foot pin position, the bucket (pin → cutting edge centre, width), linkage dimensions
+   if the bucket sensor is on the guide link, tilt-axis details for a tilt bucket, and the antenna position.
+2. **Cab level:** *Machine is level: set cab level*.
+3. **Boom → stick → bucket (→ guide link):** enter the height of both points above the floor (or a digital-level angle) and press *Calibrate*.
+4. **Tilt zero:** put a level on the cutting edge, tilt it to 0, and press *Cutting edge is level: zero tilt*.
+5. **Accuracy check:** touch one solid point in very different arm poses and press *Record* each time. A spread under about 2 cm is good.
+6. **3D elevation:** with RTK fixed, put the tip on a point of known elevation and press *Tip on known elevation...*.
+   That takes out the antenna height error and any datum offset between your base and the site.
+7. **Heading:** swing the house about 90° once. The top bar goes from `HDG swing 40/70°` to `HDG 87°`.
 
 ## Daily use
 
-1. Put the bucket tip (centre of the edge, or the corner you chose under *Measure from*) on the benchmark or a grade stake, and press **BENCH**.
-2. Set **Depth**: how far grade is below the benchmark (e.g. the stake says "C 0.45" → 45 cm). Tap the value to type it in.
-3. Set **Slope** if needed: % along the direction the arm is pointing; + means the grade rises as you reach out.
-4. Dig. Arrow down / red = above grade (take more). Arrow up / blue = below grade. Green = on grade (within ± tolerance).
-5. **Moving the machine:** put the tip on a solid point you can reach from the new spot (a rock, a stake top), press **HOLD**.
-   Move, touch the same point, press **RESUME**. For slope work, move straight back along the same line.
+**3D (RTK fixed):**
+1. Put the tip on the grade stake or reference point and press **SET GRADE PT**, then set **Depth** (e.g. a stake reading "C 0.45" → 45 cm).
+   Or tap the grade value and type the **grade elevation** directly.
+2. Flat grade needs nothing else. You can track around freely; heading isn't even needed.
+3. **Slope:** set the % with Slope −/+ and the direction with *Slope direction = arm now* (point the arm down the run).
+   Or use **Line A–B**: touch the start of the run (A), then the end (B). That sets the direction and the slope from the two points.
+4. Cross slope % and the slope direction in degrees can also be typed under Setup → Grade.
+
+**2D (indoors or no GNSS):** the same as before. BENCH on the benchmark, Depth, Slope along the arm, and HOLD/RESUME to move the machine.
+Set Mode to *2D only* under Setup → GNSS to stay in 2D.
+
+**Display:** arrow down / red = above grade (take more). Arrow up / blue = below grade. Green = on grade.
+Top-bar chips: mode (`3D`, `2D`, `2D HOLD`), RTK status and satellites, NTRIP, heading.
 
 ---
 
 ## How the math works (short version)
 
-Each node reports its gravity "up" vector. The controller reads each link's in-plane angle as `atan2(up·along, up·top)`:
-it covers the full ±180°, so nothing breaks when the stick swings past vertical. The height of each link is `L·sin(angle)·cos(lean)`,
-which is the same as `L·sin(true elevation)`, so machine roll and the boom swing (offset) don't corrupt the height.
-The cab sensor tells you how far the boom foot pin rises or falls when the machine pitches or rolls.
+- **Arm:** each sensor reports its gravity "up" vector. The link angle is `atan2(up·along, up·top)`, which covers the full ±180° with
+  no Euler-angle problems when the stick swings past vertical. Height comes from `L·sin(angle)·cos(lean)`, so machine roll doesn't corrupt it.
+- **Linkage:** the bucket angle comes from solving the four-bar (bucket pin, guide-link pivot, guide/H-link joint, H-link pin), using the
+  assembly direction, which can never flip on a real machine.
+- **Tilt:** the rotation about the tilt axis between the "up" vector the tilt sensor *should* see untilted and the one it *does* see.
+- **3D elevation:** antenna elevation − (antenna height above the swing centre, rotated by cab pitch/roll) + bucket height from the arm.
+  **No heading needed.**
+- **Heading (one antenna):** `antenna = swing centre + R(heading)·(antenna offset)`. With the gyro's yaw this is linear in
+  (centre, cos, sin), so a small least-squares fit over a swing gives the swing centre and heading, with machine tilt included.
+  After that, every RTK fix measures heading directly and the gyro smooths it between fixes. If the antenna leaves the circle, the machine
+  tracked: heading coasts on the gyro and re-learns on the next swing. In the simulation tests (1 cm RTK noise, 0.7 m lever arm) it locks
+  after about 70° of swing to within about 0.3° and stays inside 1° while digging.
+- **Heading accuracy needed:** a 1° heading error at 4 m reach puts the bucket about 7 cm off sideways. On flat grade that has **no effect on
+  height**; on a 2% slope it's about 1.4 mm.
+- **Boom swing (offset boom):** not measured. The arm is assumed to point straight ahead of the house, so horizontal position is off by the
+  swing offset. Height isn't affected.
 
-- **Linkage mode:** the bucket angle comes from solving the four-bar linkage (bucket pin, guide-link pivot, guide/H-link joint, H-link pin)
-  for the measured guide-link angle.
-- **Tilt bucket:** the tilt angle is the rotation about the tilt axis between the "up" vector the tilt sensor *should* see untilted and the one it *does* see.
-  The corners are then rotated about the tilt axis. When the tilt axis points nearly straight up or down, gravity can't show the tilt;
-  the display then keeps the last good value and marks it "(hold)".
-
-All of this is in `firmware/lib/GradeCore`: pure C++ with unit tests that simulate odd sensor mountings, side slopes, machine pitch,
-the full linkage sweep and a tilting bucket.
+All of this lives in `firmware/lib/GradeCore`: pure C++ with unit tests (`pio test -e native`).
 
 ## Repository layout
 
 ```
 firmware/
   platformio.ini
-  lib/GradeCore/      kinematics, grade logic, radio packet format (no Arduino, unit tested)
-  lib/TiltSensors/    BNO085 and SCL3300 drivers
-  src/node/           sensor node firmware
-  src/controller/     cab controller: ESP-NOW receiver, solver, WiFi AP, web UI
-  test/               unit tests (pio test -e native)
+  lib/GradeCore/      kinematics, 2D/3D grade, swing heading, GNSS/UBX/GGA, CAN + radio formats (pure C++, tested)
+  lib/TiltSensors/    SCL3300 (multi-sensor SPI) and BNO085 drivers
+  lib/CanLink/        ESP32 CAN (TWAI) wrapper
+  src/node/           sensor node firmware (1-3 sensors, CAN or radio)
+  src/controller/     controller: CAN, F9P link, NTRIP client, 2D/3D logic, WiFi, tablet web UI
+  test/               unit tests
 ```

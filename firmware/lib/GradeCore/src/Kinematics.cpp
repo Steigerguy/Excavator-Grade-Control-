@@ -96,6 +96,8 @@ Solution solve(const Geometry& g, const SensorSet& s, float prevTiltDeg) {
     Vec3 k = ref.cross(target);
     float sn = k.norm();
     if (sn > 1e-6f) u = rotateAbout(u, k * (1.0f / sn), atan2f(sn, ref.dot(target)));
+    out.cabValid = true;
+    out.cabUp = u;
     out.pitchDeg = asinf(clampf(u.x, -1, 1)) * kRad;  // + = nose up
     out.rollDeg = asinf(clampf(u.z, -1, 1)) * kRad;   // + = right side up
     footH = g.footFwd * u.x + g.footUp * u.y;
@@ -168,6 +170,16 @@ Solution solve(const Geometry& g, const SensorSet& s, float prevTiltDeg) {
   out.reach = out.tip.x;
   out.valid = true;
   return out;
+}
+
+Vec3 bodyToLevel(const Vec3& upIn, float fwd, float left, float up) {
+  // Basis in house (forward, up, right) coordinates.
+  Vec3 u = upIn.normalized();
+  if (u.norm() < 0.5f) u = Vec3(0, 1, 0);
+  Vec3 fh = (Vec3(1, 0, 0) - u * u.x).normalized();  // forward, made horizontal
+  Vec3 lh = u.cross(fh);                              // left, horizontal
+  Vec3 p(fwd, up, -left);
+  return Vec3(p.dot(fh), p.dot(lh), p.dot(u));
 }
 
 bool calibrateLink(Geometry& g, const SensorSet& s, Role link, float measuredDeg) {

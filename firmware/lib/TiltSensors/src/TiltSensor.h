@@ -19,5 +19,10 @@ class TiltSensor {
   virtual uint8_t type() const = 0;  // grade::SensorType
 };
 
-// Factory for the sensor selected at build time (SENSOR_BNO085 / SENSOR_SCL3300).
-TiltSensor* createTiltSensor();
+// Factory for the sensor type selected at build time (SENSOR_BNO085 / SENSOR_SCL3300).
+// One node can run several sensors ("slots"): e.g. the stick box reads the stick
+// sensor itself plus small remote sensor boards on the guide link and tilt bucket.
+//   SCL3300: slot 0/1/2 = chip-select SCL_CS / SCL_CS2 / SCL_CS3 on a shared SPI bus
+//   BNO085:  one sensor per node (library limitation)
+TiltSensor* createTiltSensor(int slot = 0);
+int tiltSensorSlots();  // how many slots this sensor type supports

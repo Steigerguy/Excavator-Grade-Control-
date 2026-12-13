@@ -19,8 +19,19 @@
 #ifndef SCL_MOSI
 #define SCL_MOSI 23
 #endif
+#ifndef SCL_CS2
+#define SCL_CS2 4      // second sensor (e.g. guide link), remote on a short shielded cable
+#endif
+#ifndef SCL_CS3
+#define SCL_CS3 32     // third sensor (e.g. tilt bucket)
+#endif
 #ifndef SCL_MODE
 #define SCL_MODE 4
+#endif
+// 1 MHz is plenty (5 frames x 100 Hz) and is robust over 1-2 m of shielded cable
+// to a remote sensor board. Raise it only for sensors on the same PCB.
+#ifndef SCL_SPI_HZ
+#define SCL_SPI_HZ 1000000
 #endif
 
 namespace {
@@ -53,10 +64,21 @@ uint8_t frameCrc(uint32_t frame) {
 
 class Scl3300Sensor : public TiltSensor {
  public:
+  explicit Scl3300Sensor(int cs) : cs_(cs) {}
+
   bool begin() override {
-    pinMode(SCL_CS, OUTPUT);
-    digitalWrite(SCL_CS, HIGH);
-    SPI.begin(SCL_SCK, SCL_MISO, SCL_MOSI, SCL_CS);
+    static bool spiStarted = false;
+    pinMode(cs_, OUTPUT);
+    digitalWrite(cs_, HIGH);
+    if (!spiStarted) {
+      // Park every chip-select high first so sensors don't talk over each other.
+      for (int p : {SCL_CS, SCL_CS2, SCL_CS3}) {
+        pinMode(p, OUTPUT);
+        digitalWrite(p, HIGH);
+      }
+      SPI.begin(SCL_SCK, SCL_MISO, SCL_MOSI, -1);
+      spiStarted = true;
+    }
     delay(2);
     xfer(CMD_WAKEUP);
     delay(1);
@@ -101,11 +123,11 @@ class Scl3300Sensor : public TiltSensor {
 
  private:
   uint32_t xfer(uint32_t cmd) {
-    SPI.beginTransaction(SPISettings(2000000, MSBFIRST, SPI_MODE0));
-    digitalWrite(SCL_CS, LOW);
+    SPI.beginTransaction(SPISettings(SCL_SPI_HZ, MSBFIRST, SPI_MODE0));
+    digitalWrite(cs_, LOW);
     uint32_t r = 0;
     for (int i = 3; i >= 0; i--) r = (r << 8) | SPI.transfer((cmd >> (i * 8)) & 0xFF);
-    digitalWrite(SCL_CS, HIGH);
+    digitalWrite(cs_, HIGH);
     SPI.endTransaction();
     delayMicroseconds(12);  // >10 us between frames
     return r;
@@ -114,9 +136,14 @@ class Scl3300Sensor : public TiltSensor {
   static bool valid(uint32_t r) { return rsOk(r) && frameCrc(r) == (r & 0xFF); }
   static int16_t data(uint32_t r) { return (int16_t)((r >> 8) & 0xFFFF); }
 
+  int cs_;
   uint32_t lastUs_ = 0;
 };
 
-TiltSensor* createTiltSensor() { return new Scl3300Sensor(); }
+TiltSensor* createTiltSensor(int slot) {
+  static const int cs[3] = {SCL_CS, SCL_CS2, SCL_CS3};
+  return new Scl3300Sensor(cs[slot < 0 || slot > 2 ? 0 : slot]);
+}
+int tiltSensorSlots() { return 3; }
 
 #endif  // SENSOR_SCL3300

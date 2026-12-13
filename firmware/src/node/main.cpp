@@ -1,14 +1,25 @@
-// Sensor node: one ESP32 + one tilt sensor per link (cab, boom, stick, bucket, tilt).
-// Reads the sensor, filters the gravity vector and broadcasts it to the cab
-// controller over ESP-NOW. No cables down the arm except power (or a battery
-// on the bucket node).
+// Sensor node: one ESP32 reading 1-3 tilt sensors and sending them to the cab
+// controller over CAN (default, wired) or ESP-NOW radio (optional).
+//
+// One box per link works, but to keep the boxes on the guide link and tilt
+// bucket tiny, the STICK box can carry the ESP32 and read small remote SCL3300
+// boards over short shielded cables (slot 2 = guide link, slot 3 = tilt):
+//
+//   stick box: ESP32 + CAN transceiver + SCL3300 (slot 1)
+//      |-- cable --> SCL3300 on the guide link  (slot 2, CS = SCL_CS2)
+//      `-- cable --> SCL3300 on the tilt bucket (slot 3, CS = SCL_CS3)
 //
 // Serial console (115200 baud), type:
-//   show              print role/settings and live readings
-//   role <name>       cab | boom | stick | bucket | tilt
-//   net <0-255>       machine id (must match the controller)
-//   chan <1-13>       WiFi channel (must match the controller)
+//   show              print settings and live readings
+//   role <name>       role of slot 1: cab | boom | stick | bucket | tilt
+//   role2 <name>      role of slot 2 (or "none")   - SCL3300 only
+//   role3 <name>      role of slot 3 (or "none")   - SCL3300 only
+//   link <mode>       can | radio | both
+//   ctrl <mac>        controller MAC for radio (shown on the tablet Setup page);
+//                     with it set the node finds the controller's WiFi channel itself
+//   net <0-255>       machine id for radio (must match the controller)
 //   tau <seconds>     filter time constant when still (default 0.20)
+//   stream            toggle live printout
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_now.h>
@@ -16,6 +27,7 @@
 #include <Preferences.h>
 #include <Protocol.h>
 #include <TiltSensor.h>
+#include <CanLink.h>
 
 using namespace grade;
 
@@ -23,7 +35,7 @@ using namespace grade;
 #define LED_PIN 2
 #endif
 #ifndef BATTERY_ADC_PIN
-#define BATTERY_ADC_PIN -1      // e.g. 34 with a divider to measure the bucket node battery
+#define BATTERY_ADC_PIN -1      // e.g. 34 with a divider to measure a battery
 #endif
 #ifndef BATTERY_DIVIDER
 #define BATTERY_DIVIDER 2.0f    // Vbat = Vadc * divider
@@ -32,17 +44,35 @@ using namespace grade;
 #define SEND_HZ 25
 #endif
 
+enum LinkMode : uint8_t { LINK_CAN = 1, LINK_RADIO = 2, LINK_BOTH = 3 };
+static constexpr int kMaxSlots = 3;
+
+struct Slot {
+  TiltSensor* sensor = nullptr;
+  uint8_t role = ROLE_NONE;
+  bool ok = false, have = false, still = false;
+  float filt[3] = {0, 0, 1};
+  TiltSample raw;
+  uint32_t lastUs = 0, lastStatusMs = 0, retryMs = 0, lastGoodMs = 0;
+  uint8_t seq = 0;
+  uint32_t radioSeq = 0;
+  uint16_t errors = 0;
+};
+
 static Preferences prefs;
-static TiltSensor* sensor = nullptr;
-static uint8_t role = ROLE_NONE, netId = 1, channel = 6;
+static CanLink can;
+static Slot slots[kMaxSlots];
+static int numSlots = 1;
+static uint8_t netId = 1, channel = 6, linkMode = LINK_CAN;
+static uint8_t ctrlMac[6] = {0};
+static bool haveCtrl = false, radioUp = false, streaming = false;
 static float tauStill = 0.20f, tauMove = 0.05f;
 static const uint8_t kBroadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static uint32_t lastSendMs = 0, lastShowMs = 0, sendCount = 0;
+static volatile int radioFails = 0;
+static volatile bool radioAcked = false;
 
-static float filt[3] = {0, 0, 1};
-static TiltSample lastRaw;
-static bool haveSample = false, still = false, sensorOk = false;
-static uint32_t seq = 0, lastSampleUs = 0, lastSendMs = 0, lastShowMs = 0;
-static bool streaming = false;
+static const char* kRoleKeys[kMaxSlots] = {"role", "role2", "role3"};
 
 static uint8_t parseRole(const String& s) {
   for (uint8_t r = ROLE_CAB; r < ROLE_COUNT; r++)
@@ -50,30 +80,87 @@ static uint8_t parseRole(const String& s) {
   return ROLE_NONE;
 }
 
+static bool parseMac(const String& s, uint8_t out[6]) {
+  int v[6];
+  if (sscanf(s.c_str(), "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6) return false;
+  for (int i = 0; i < 6; i++) out[i] = (uint8_t)v[i];
+  return true;
+}
+
+// ---- Radio (ESP-NOW) ---------------------------------------------------------
+static void onSent(const uint8_t*, esp_now_send_status_t st) {
+  if (st == ESP_NOW_SEND_SUCCESS) {
+    radioFails = 0;
+    radioAcked = true;
+  } else {
+    radioFails = radioFails + 1;
+  }
+}
+
+static void setRadioChannel(uint8_t ch) {
+  esp_wifi_set_promiscuous(true);
+  esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+  esp_wifi_set_promiscuous(false);
+  esp_now_peer_info_t peer = {};
+  memcpy(peer.peer_addr, haveCtrl ? ctrlMac : kBroadcast, 6);
+  peer.channel = 0;  // 0 = current channel
+  peer.ifidx = WIFI_IF_STA;
+  if (esp_now_is_peer_exist(peer.peer_addr)) esp_now_mod_peer(&peer);
+  else esp_now_add_peer(&peer);
+}
+
 static void startRadio() {
   WiFi.mode(WIFI_STA);
   WiFi.disconnect();
-  esp_wifi_set_promiscuous(true);
-  esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE);
-  esp_wifi_set_promiscuous(false);
   if (esp_now_init() != ESP_OK) {
     Serial.println("ESP-NOW init failed");
     return;
   }
-  esp_now_peer_info_t peer = {};
-  memcpy(peer.peer_addr, kBroadcast, 6);
-  peer.channel = channel;
-  peer.encrypt = false;
-  peer.ifidx = WIFI_IF_STA;
-  esp_now_add_peer(&peer);
+  esp_now_register_send_cb(onSent);
+  setRadioChannel(channel);
+  radioUp = true;
 }
 
+// With a known controller MAC we get link-level acks, so we can hunt for the
+// channel the controller is on (it follows the phone hotspot's channel).
+static void radioChannelHunt() {
+  if (!radioUp || !haveCtrl || radioFails < 8) return;
+  radioFails = 0;
+  channel = channel % 13 + 1;
+  setRadioChannel(channel);
+}
+
+static void radioSend(const SensorPacket& p) {
+  if (!radioUp) return;
+  esp_now_send(haveCtrl ? ctrlMac : kBroadcast, reinterpret_cast<const uint8_t*>(&p), sizeof(p));
+  if (radioAcked) {
+    radioAcked = false;
+    static uint8_t saved = 0;
+    if (saved != channel) {
+      saved = channel;
+      prefs.putUChar("chan", channel);
+    }
+  }
+}
+
+// ---- Console -----------------------------------------------------------------
 static void printStatus() {
-  Serial.printf("role=%s net=%u chan=%u sensor=%s ok=%d tau=%.2f\n", roleName(role), netId, channel,
-                sensor ? sensor->name() : "none", sensorOk, tauStill);
-  Serial.printf("up(g) x=%+.4f y=%+.4f z=%+.4f  |g|=%.4f  still=%d  temp=%.1fC\n", filt[0], filt[1], filt[2],
-                sqrtf(lastRaw.up[0] * lastRaw.up[0] + lastRaw.up[1] * lastRaw.up[1] + lastRaw.up[2] * lastRaw.up[2]),
-                still, lastRaw.tempC);
+  const char* lm = linkMode == LINK_CAN ? "can" : (linkMode == LINK_RADIO ? "radio" : "both");
+  Serial.printf("link=%s tau=%.2f\n", lm, tauStill);
+  if (linkMode & LINK_CAN)
+    Serial.printf("  CAN %s  tx-fail=%lu bus-off=%lu\n", can.stateName(), (unsigned long)can.txFail,
+                  (unsigned long)can.busOffCount);
+  if (linkMode & LINK_RADIO)
+    Serial.printf("  radio net=%u chan=%u ctrl=%s\n", netId, channel,
+                  haveCtrl ? "set (channel auto)" : "broadcast (fixed channel)");
+  for (int i = 0; i < numSlots; i++) {
+    const Slot& s = slots[i];
+    if (i > 0 && s.role == ROLE_NONE) continue;
+    float g = sqrtf(s.raw.up[0] * s.raw.up[0] + s.raw.up[1] * s.raw.up[1] + s.raw.up[2] * s.raw.up[2]);
+    Serial.printf("  slot %d role=%-6s %s %s  up x=%+.4f y=%+.4f z=%+.4f |g|=%.4f still=%d temp=%.1fC\n", i + 1,
+                  roleName(s.role), s.sensor ? s.sensor->name() : "-", s.ok ? "OK" : "NOT FOUND", s.filt[0],
+                  s.filt[1], s.filt[2], g, s.still, s.raw.tempC);
+  }
   Serial.println("(board lying flat, chip side up, should read z about +1)");
 }
 
@@ -88,18 +175,27 @@ static void handleSerial() {
     String cmd = sp < 0 ? line : line.substring(0, sp);
     String arg = sp < 0 ? "" : line.substring(sp + 1);
     arg.trim();
-    if (cmd == "role") {
+    bool restart = false;
+    int slot = cmd == "role" ? 0 : cmd == "role2" ? 1 : cmd == "role3" ? 2 : -1;
+    if (slot >= 0) {
       uint8_t r = parseRole(arg);
-      if (r == ROLE_NONE) Serial.println("roles: cab boom stick bucket tilt");
-      else { role = r; prefs.putUChar("role", role); Serial.printf("role set: %s\n", roleName(role)); }
+      if (slot >= tiltSensorSlots()) Serial.println("this sensor type supports one sensor per node");
+      else if (r == ROLE_NONE && !(slot > 0 && arg == "none")) Serial.println("roles: cab boom stick bucket tilt (role2/role3 also: none)");
+      else { prefs.putUChar(kRoleKeys[slot], r); restart = true; }
+    } else if (cmd == "link") {
+      uint8_t m = arg == "can" ? LINK_CAN : arg == "radio" ? LINK_RADIO : arg == "both" ? LINK_BOTH : 0;
+      if (m) { prefs.putUChar("link", m); restart = true; }
+      else Serial.println("link can | radio | both");
+    } else if (cmd == "ctrl") {
+      uint8_t mac[6];
+      if (parseMac(arg, mac)) { prefs.putBytes("ctrl", mac, 6); restart = true; }
+      else if (arg == "none") { prefs.remove("ctrl"); restart = true; }
+      else Serial.println("ctrl AA:BB:CC:DD:EE:FF  (or: ctrl none)");
     } else if (cmd == "net") {
       netId = (uint8_t)arg.toInt(); prefs.putUChar("net", netId); Serial.printf("net id: %u\n", netId);
     } else if (cmd == "chan") {
       int ch = arg.toInt();
-      if (ch >= 1 && ch <= 13) {
-        channel = ch; prefs.putUChar("chan", channel);
-        Serial.println("channel saved, restarting"); delay(100); ESP.restart();
-      }
+      if (ch >= 1 && ch <= 13) { prefs.putUChar("chan", (uint8_t)ch); restart = true; }
     } else if (cmd == "tau") {
       float t = arg.toFloat();
       if (t > 0.01f && t < 5) { tauStill = t; prefs.putFloat("tau", t); }
@@ -109,77 +205,143 @@ static void handleSerial() {
       printStatus();
     }
     line = "";
+    if (restart) { Serial.println("saved, restarting"); delay(100); ESP.restart(); }
   }
 }
 
+// ---- Main --------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
   pinMode(LED_PIN, OUTPUT);
   prefs.begin("node", false);
-  role = prefs.getUChar("role", ROLE_NONE);
-#ifdef NODE_ROLE
-  if (role == ROLE_NONE) role = NODE_ROLE;
-#endif
+  linkMode = prefs.getUChar("link", LINK_CAN);
   netId = prefs.getUChar("net", 1);
   channel = prefs.getUChar("chan", 6);
   tauStill = prefs.getFloat("tau", 0.20f);
+  haveCtrl = prefs.getBytesLength("ctrl") == 6 && prefs.getBytes("ctrl", ctrlMac, 6) == 6;
 
-  sensor = createTiltSensor();
-  for (int i = 0; i < 5 && !(sensorOk = sensor->begin()); i++) delay(200);
-  Serial.printf("\nExcavator grade node - %s %s\n", sensor->name(), sensorOk ? "OK" : "NOT FOUND");
-  if (role == ROLE_NONE) Serial.println("Role not set! Type e.g.:  role boom");
-  startRadio();
+  numSlots = 0;
+  for (int i = 0; i < kMaxSlots && i < tiltSensorSlots(); i++) {
+    uint8_t r = prefs.getUChar(kRoleKeys[i], ROLE_NONE);
+#ifdef NODE_ROLE
+    if (i == 0 && r == ROLE_NONE) r = NODE_ROLE;
+#endif
+    if (i > 0 && r == ROLE_NONE) continue;  // extra slots only when given a role
+    Slot& s = slots[numSlots++];
+    s.role = r;
+    s.sensor = createTiltSensor(i);
+    for (int k = 0; k < 5 && !(s.ok = s.sensor->begin()); k++) delay(100);
+    s.lastGoodMs = millis();
+  }
+
+  Serial.printf("\nExcavator grade node, %d sensor(s)\n", numSlots);
+  if (slots[0].role == ROLE_NONE) Serial.println("Role not set! Type e.g.:  role boom");
+
+  if (linkMode & LINK_CAN) {
+    if (!can.begin(CAN_TX_PIN, CAN_RX_PIN, kCanBitrate)) Serial.println("CAN start failed");
+  }
+  if (linkMode & LINK_RADIO) startRadio();
+  else WiFi.mode(WIFI_OFF);
   printStatus();
+}
+
+static void readSlot(Slot& s) {
+  TiltSample t;
+  if (!s.ok || !s.sensor->poll(t)) return;
+  uint32_t now = micros();
+  float dt = s.have ? (now - s.lastUs) * 1e-6f : 1.0f;
+  s.lastUs = now;
+  float gyroMag = sqrtf(t.gyro[0] * t.gyro[0] + t.gyro[1] * t.gyro[1] + t.gyro[2] * t.gyro[2]);
+  s.still = t.hasGyro ? gyroMag < 0.03f : true;
+  // Heavier smoothing when still (readings you grade from), lighter while moving.
+  float tau = (t.hasGyro && !s.still) ? tauMove : tauStill;
+  float a = s.have ? dt / (tau + dt) : 1.0f;
+  for (int i = 0; i < 3; i++) s.filt[i] += a * (t.up[i] - s.filt[i]);
+  s.raw = t;
+  s.have = true;
+  s.lastGoodMs = millis();
+}
+
+static void sendSlot(Slot& s, float batt) {
+  // No fresh reading (cable cut, sensor fault): report a fault, never the last good value.
+  if (s.ok && millis() - s.lastGoodMs > 300) {
+    s.ok = false;
+    s.errors++;
+  }
+  float n = sqrtf(s.filt[0] * s.filt[0] + s.filt[1] * s.filt[1] + s.filt[2] * s.filt[2]);
+  float up[3];
+  for (int i = 0; i < 3; i++) up[i] = n > 0.1f ? s.filt[i] / n : 0;
+  uint16_t flags = (s.ok ? PF_SENSOR_OK : PF_SENSOR_FAULT) | (s.raw.hasGyro ? PF_HAS_GYRO : 0) |
+                   (s.still ? PF_STILL : 0);
+
+  if (linkMode & LINK_CAN) {
+    uint8_t d[8];
+    canEncodeGravity(up, (uint8_t)flags, s.seq, d);
+    if (!can.send(canId(s.role, CAN_GRAVITY), d, 8)) s.errors++;
+    if (s.raw.hasGyro) {
+      canEncodeGyro(s.raw.gyro, d);
+      can.send(canId(s.role, CAN_GYRO), d, 8);
+    }
+    uint32_t ms = millis();
+    if (ms - s.lastStatusMs >= 1000) {
+      s.lastStatusMs = ms;
+      canEncodeStatus(s.raw.tempC, batt, s.sensor->type(), s.errors, d);
+      can.send(canId(s.role, CAN_STATUS), d, 8);
+    }
+  }
+  if (linkMode & LINK_RADIO) {
+    SensorPacket p = {};
+    p.netId = netId;
+    p.role = s.role;
+    p.sensorType = s.sensor->type();
+    p.flags = flags;
+    p.seq = s.radioSeq++;
+    for (int i = 0; i < 3; i++) {
+      p.up[i] = up[i];
+      p.gyro[i] = s.raw.gyro[i];
+    }
+    p.tempC = s.raw.tempC;
+    p.batteryV = batt;
+    sealPacket(p);
+    radioSend(p);
+  }
+  s.seq++;
 }
 
 void loop() {
   handleSerial();
+  can.service();
+  radioChannelHunt();
 
-  TiltSample s;
-  if (sensorOk && sensor->poll(s)) {
-    uint32_t now = micros();
-    float dt = haveSample ? (now - lastSampleUs) * 1e-6f : 1.0f;
-    lastSampleUs = now;
-    float gyroMag = sqrtf(s.gyro[0] * s.gyro[0] + s.gyro[1] * s.gyro[1] + s.gyro[2] * s.gyro[2]);
-    still = s.hasGyro ? gyroMag < 0.03f : true;
-    // Heavier smoothing when still (readings you grade from), lighter while moving.
-    float tau = (s.hasGyro && !still) ? tauMove : tauStill;
-    float a = haveSample ? dt / (tau + dt) : 1.0f;
-    for (int i = 0; i < 3; i++) filt[i] += a * (s.up[i] - filt[i]);
-    lastRaw = s;
-    haveSample = true;
-  }
+  for (int i = 0; i < numSlots; i++) readSlot(slots[i]);
 
   uint32_t ms = millis();
-  if (haveSample && role != ROLE_NONE && ms - lastSendMs >= 1000 / SEND_HZ) {
+  if (ms - lastSendMs >= 1000 / SEND_HZ) {
     lastSendMs = ms;
-    SensorPacket p = {};
-    p.netId = netId;
-    p.role = role;
-    p.sensorType = sensor->type();
-    p.flags = (sensorOk ? PF_SENSOR_OK : PF_SENSOR_FAULT) | (lastRaw.hasGyro ? PF_HAS_GYRO : 0) | (still ? PF_STILL : 0);
-    p.seq = seq++;
-    float n = sqrtf(filt[0] * filt[0] + filt[1] * filt[1] + filt[2] * filt[2]);
-    for (int i = 0; i < 3; i++) {
-      p.up[i] = n > 0.1f ? filt[i] / n : 0;
-      p.gyro[i] = lastRaw.gyro[i];
-    }
-    p.tempC = lastRaw.tempC;
+    float batt = 0;
 #if BATTERY_ADC_PIN >= 0
-    p.batteryV = analogReadMilliVolts(BATTERY_ADC_PIN) * 0.001f * BATTERY_DIVIDER;
+    batt = analogReadMilliVolts(BATTERY_ADC_PIN) * 0.001f * BATTERY_DIVIDER;
 #endif
-    sealPacket(p);
-    esp_now_send(kBroadcast, reinterpret_cast<uint8_t*>(&p), sizeof(p));
-    digitalWrite(LED_PIN, (seq & 0x0F) == 0);  // short blink ~1.5 Hz = sending
+    bool sent = false;
+    for (int i = 0; i < numSlots; i++) {
+      Slot& s = slots[i];
+      if (s.role == ROLE_NONE || !s.have) continue;  // faulted slots still send (flagged) so the tablet shows it
+      sendSlot(s, batt);
+      sent = true;
+    }
+    if (sent) digitalWrite(LED_PIN, (++sendCount & 0x0F) == 0);  // short blink ~1.5 Hz = sending
   }
 
   if (streaming && ms - lastShowMs > 250) {
     lastShowMs = ms;
     printStatus();
   }
-  static uint32_t lastRetryMs = 0;
-  if (!sensorOk && ms - lastRetryMs > 2000) {  // retry a missing / unplugged sensor
-    lastRetryMs = ms;
-    sensorOk = sensor->begin();
+  for (int i = 0; i < numSlots; i++) {  // retry a missing / unplugged sensor
+    Slot& s = slots[i];
+    if (!s.ok && ms - s.retryMs > 2000) {
+      s.retryMs = ms;
+      s.ok = s.sensor->begin();
+      if (s.ok) s.lastGoodMs = ms;
+    }
   }
 }

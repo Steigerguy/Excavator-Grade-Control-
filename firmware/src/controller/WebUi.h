@@ -49,11 +49,16 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#000c;border:1px solid var(--line);padding:12px 18px;border-radius:10px;display:none;max-width:90%}
 .help{color:var(--dim);font-size:13px;margin:4px 0 8px}
+.chip{font-size:13px;font-weight:700;padding:4px 8px;border-radius:6px;background:#252c36;color:var(--dim);white-space:nowrap}
+.chip.g{background:#0f4a2a;color:#bff5d4}.chip.y{background:#5a4a10;color:#ffe9a8}.chip.r{background:#5a1612;color:#ffc9c4}
+#warn{color:var(--acc);font-size:14px;font-weight:600;text-align:center}
 .lr{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:20px;font-weight:700}
 @media (max-width:760px){#dig{flex-direction:column}#left{width:100%;min-width:0}#right{padding:0 12px 12px}}
 </style></head><body>
 <div id="top">
   <span class="dot" id="conn"></span><span class="t">GRADE</span>
+  <span class="chip" id="cmode">--</span><span class="chip" id="cgnss" style="display:none"></span>
+  <span class="chip" id="cntrip" style="display:none"></span><span class="chip" id="chdg" style="display:none"></span>
   <span id="err"></span><span class="sp"></span>
   <span class="lbl" id="benchlbl">No benchmark</span>
   <button class="sm" id="snd">Sound off</button>
@@ -68,6 +73,7 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
       <div id="arrow"></div>
       <div id="delta">--</div>
       <div class="lbl" id="sub"></div>
+      <div id="warn"></div>
     </div>
     <div class="card" id="lrcard">
       <div class="lr"><span id="lcorner">L --</span><span id="tiltv"></span><span id="rcorner">R --</span></div>
@@ -93,7 +99,7 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
       <div id="bar"></div>
     </div>
     <div class="card row" style="flex:0 0 auto">
-      <div><div class="lbl">Height vs bench</div><div class="kv"><b id="rel">--</b></div></div>
+      <div><div class="lbl" id="rellbl">Height vs bench</div><div class="kv"><b id="rel">--</b></div></div>
       <div><div class="lbl">Reach</div><div class="kv"><b id="reach">--</b></div></div>
       <div><div class="lbl">Pitch / Roll</div><div class="kv"><b id="pr">--</b></div></div>
       <div><div class="lbl">Edge slope</div><div class="kv"><b id="edge">--</b></div></div>
@@ -104,9 +110,23 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
 <div id="setup" class="view">
   <div class="card">
     <h3>Sensors</h3>
-    <table id="senstab"><thead><tr><th>Node</th><th>Status</th><th>Rate</th><th>Lost</th><th>Battery</th><th>Temp</th><th>Up vector (raw)</th></tr></thead><tbody></tbody></table>
-    <div class="help">Each node sends ~25 Hz. "still" = node gyro says it is not moving. No row = never heard from that node (check its role / net id / channel).</div>
+    <table id="senstab"><thead><tr><th>Node</th><th>Link</th><th>Status</th><th>Rate</th><th>Lost</th><th>Battery</th><th>Temp</th><th>Up vector (raw)</th></tr></thead><tbody></tbody></table>
+    <div class="help">Each node sends ~25 Hz. "still" = node gyro says it is not moving. No row = never heard from that node (check its role and wiring). <span id="canst"></span></div>
     <div class="row"><div id="angles" class="lbl"></div></div>
+  </div>
+
+  <div class="card">
+    <h3>GNSS / 3D</h3>
+    <table><tbody id="gnsstab"></tbody></table>
+    <div class="help">Heading comes from the single antenna swinging around the swing centre (plus the cab gyro). After start-up or after tracking, swing the house about 90&deg; once. Elevation works without heading; heading is only needed for sloped 3D designs and lines.</div>
+    <div class="row" style="flex-wrap:wrap">
+      <button class="sm" id="b3elev">Tip on known elevation...</button>
+      <button class="sm" id="b3dir">Slope direction = arm now</button>
+      <button class="sm" id="b3a">Line: point A</button>
+      <button class="sm" id="b3b">Line: point B</button>
+      <button class="sm" id="b3hdg">Re-learn heading</button>
+    </div>
+    <div class="help">Line A-B: touch the tip on the start of the run (A), then the end (B). Sets slope direction and slope from the two points; grade runs through A at the set depth (depth 0 = through the points).</div>
   </div>
 
   <div class="card">
@@ -130,7 +150,14 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
     <div class="help">Lengths are pin centre to pin centre. "Axis along" = the sensor board axis (printed on the board) that points along the link away from the machine. "Axis up" = the board axis pointing to the top side of the link. Check with the live angles above: boom raised should read positive.</div>
     <div id="geo"></div>
   </div>
+  <div class="card"><h3>GNSS receiver &amp; antenna</h3>
+    <div class="help">F9P TX &rarr; ESP32 GPIO16, F9P RX &larr; GPIO17, GND. Antenna position: measure from the swing centre (centre of the slew ring) to the antenna, and from the ground under the tracks up to the antenna phase centre (base of antenna + ~5 cm for most survey antennas). Put it as far from the swing centre as you can.</div>
+    <div class="grid" id="gnssgrid"></div></div>
+  <div class="card"><h3>Hotspot &amp; NTRIP</h3>
+    <div class="help">The controller joins your phone hotspot (or a cab router) for internet and feeds NTRIP corrections to the receiver. The tablet stays on the controller's own WiFi.</div>
+    <div class="grid" id="ntripgrid"></div></div>
   <div class="card"><h3>Network</h3><div class="grid" id="netgrid"></div>
+    <div class="help" id="netinfo"></div>
     <div class="row" style="margin-top:10px"><button id="bclear">Clear benchmark</button><button id="brst">Restart controller</button></div>
   </div>
   <div class="row"><button class="pri" id="save">Save settings</button></div>
@@ -139,7 +166,7 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
 
 <script>
 const $=id=>document.getElementById(id);
-let ws,cfg={},live={},units=localStorage.units||'cm',sound=false,chk=[];
+let ws,cfg={},info={},live={},units=localStorage.units||'cm',sound=false,chk=[];
 const AX=[[1,'+X'],[-1,'-X'],[2,'+Y'],[-2,'-Y'],[3,'+Z'],[-3,'-Z']];
 const U={cm:{f:100,d:1,s:' cm'},in:{f:39.3701,d:1,s:' in'},ft:{f:3.28084,d:2,s:' ft'},m:{f:1,d:3,s:' m'}};
 const geoSchema=[
@@ -150,8 +177,10 @@ const geoSchema=[
  ['Bucket linkage (only if sensor is on the guide link)',[['linkBx','Guide link pivot: along stick from bucket pin (- = towards boom)','len'],['linkBy','Guide link pivot: offset to cylinder side','len'],['guideLen','Guide link length (pivot to H-link pin)','len'],['hLinkLen','H-link length','len'],['adLen','Bucket pin to H-link pin on bucket','len'],['tipFromAD','Angle from H-link pin line to tip line (deg)','num'],['linkBranch','Linkage assembly (flip if bucket reads mirrored)','branch']]],
  ['Tilt / wrist bucket',[['tiltEnabled','Tilt bucket / tilt coupler fitted','bool'],['tilt.along','Tilt sensor axis along tilt axis (away from machine)','axis'],['tilt.up','Tilt sensor axis up (when not tilted)','axis'],['tiltAxisDeg','Tilt axis angle vs pin-to-tip line (deg)','num'],['tiltPivotAlong','Tilt axis point: along pin-to-tip line','len'],['tiltPivotPerp','Tilt axis point: offset up from that line','len'],['tiltZero','Tilt zero (deg, set by calibration)','num']]]
 ];
-const gradeSchema=[['depth','Grade depth below benchmark','len'],['slopePct','Slope % (+ rises going out)','num'],['tolerance','On-grade window (+/-)','len'],['refPoint','Measure from','ref']];
-const netSchema=[['ssid','WiFi name','text'],['pass','WiFi password (8+ chars, blank = open)','text'],['channel','WiFi channel (nodes must match)','int'],['netId','Machine id (nodes must match)','int']];
+const gradeSchema=[['depth','Grade depth below benchmark / grade point','len'],['slopePct','Slope % (2D: + rises going out; 3D: + rises toward slope direction)','num'],['crossPct','3D cross slope % (+ rises to the right)','num'],['azDeg','3D slope direction (deg from north)','num'],['tolerance','On-grade window (+/-)','len'],['refPoint','Measure from','ref']];
+const gnssSchema=[['gnssEnabled','GNSS receiver fitted','bool'],['mode','Mode','gmode'],['allowFloat','Allow RTK float for 3D (not recommended)','bool'],['heightRef','Elevations','href'],['antFwd','Antenna: forward of swing centre (- = behind)','len'],['antLeft','Antenna: left of swing centre (- = right)','len'],['antUp','Antenna phase centre above track bottom','len'],['elevTrim','Elevation trim (set by known-elevation check)','len'],['gnssBaud','Receiver baud (0 = auto)','int'],['gnssAutoCfg','Auto-configure F9P (NAV-PVT 10 Hz, RTCM in)','bool']];
+const ntripSchema=[['staSsid','Hotspot WiFi name (phone / cab router)','text'],['staPass','Hotspot password','text'],['ntripEnabled','NTRIP on','bool'],['ntripHost','Caster host','text'],['ntripPort','Caster port','int'],['ntripMount','Mountpoint','text'],['ntripUser','User','text'],['ntripPass','Password','text'],['ntripGga','Send position to caster (needed for VRS / nearest base)','bool']];
+const netSchema=[['ssid','Controller WiFi name (tablet joins this)','text'],['pass','Controller WiFi password (8+ chars, blank = open)','text'],['channel','Controller WiFi channel (when no hotspot)','int'],['netId','Machine id for radio nodes','int']];
 
 function fmt(m,sign){if(m===undefined||m===null||isNaN(m))return'--';const u=U[units];let v=(m*u.f).toFixed(u.d);if(sign&&m>0)v='+'+v;return v+u.s}
 function toast(t,ok){const e=$('toast');e.textContent=t;e.style.display='block';e.style.borderColor=ok===false?'var(--up)':'var(--line)';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3500)}
@@ -163,7 +192,8 @@ function connect(){
   ws.onclose=()=>{$('conn').style.background='var(--up)';setTimeout(connect,1000)};
   ws.onmessage=e=>{const m=JSON.parse(e.data);
     if(m.type=='live'){live=m;render()}
-    else if(m.type=='config'){cfg=m.cfg;buildForms();updGradeBtns()}
+    else if(m.type=='config'){cfg=m.cfg;info=m.info||{};buildForms();updGradeBtns();
+      $('netinfo').textContent='Controller radio MAC (for wireless nodes: "ctrl" command): '+(info.mac||'?')+(info.ip&&info.ip!='0.0.0.0'?'   Hotspot IP: '+info.ip:'')}
     else if(m.type=='msg')toast(m.text,m.ok)};
 }
 
@@ -174,6 +204,8 @@ function field(k,label,type){
   else if(type=='axis')h=`<select data-k="${k}" data-t="int">${AX.map(a=>`<option value="${a[0]}"${a[0]==v?' selected':''}>${a[1]}</option>`).join('')}</select>`;
   else if(type=='mode')h=`<select data-k="${k}" data-t="int"><option value="0"${v==0?' selected':''}>On bucket / coupler (direct)</option><option value="1"${v==1?' selected':''}>On guide link (linkage)</option></select>`;
   else if(type=='branch')h=`<select data-k="${k}" data-t="int"><option value="-1"${v==-1?' selected':''}>Normal (-1)</option><option value="1"${v==1?' selected':''}>Flipped (+1)</option></select>`;
+  else if(type=='gmode')h=`<select data-k="${k}" data-t="int">${['Auto: 3D with RTK fix, else 2D','2D only (indoors)','3D only'].map((n,i)=>`<option value="${i}"${v==i?' selected':''}>${n}</option>`).join('')}</select>`;
+  else if(type=='href')h=`<select data-k="${k}" data-t="int"><option value="0"${v==0?' selected':''}>Mean sea level (receiver geoid)</option><option value="1"${v==1?' selected':''}>Ellipsoid</option></select>`;
   else if(type=='ref')h=`<select data-k="${k}" data-t="int">${['Edge centre','Left corner','Right corner','Lowest point'].map((n,i)=>`<option value="${i}"${v==i?' selected':''}>${n}</option>`).join('')}</select>`;
   else if(type=='len')h=`<input type="number" step="any" inputmode="decimal" data-k="${k}" data-t="len" value="${v===undefined?'':+(v*U[units].f).toFixed(U[units].d+1)}">`;
   else if(type=='text')h=`<input data-k="${k}" data-t="text" value="${v===undefined?'':String(v).replace(/"/g,'&quot;')}">`;
@@ -184,6 +216,8 @@ function buildForms(){
   $('geo').innerHTML=geoSchema.map(s=>`<h3>${s[0]}</h3><div class="grid">${s[1].map(f=>field(...f)).join('')}</div>`).join('');
   $('gradegrid').innerHTML=gradeSchema.map(f=>field(...f)).join('');
   $('netgrid').innerHTML=netSchema.map(f=>field(...f)).join('');
+  $('gnssgrid').innerHTML=gnssSchema.map(f=>field(...f)).join('');
+  $('ntripgrid').innerHTML=ntripSchema.map(f=>field(...f)).join('');
   buildCal();
 }
 function readForms(){
@@ -216,6 +250,11 @@ function cal(w,lenKey){
     deg=Math.asin(dh/L)*180/Math.PI;}
   send({cmd:'cal',what:w,deg:deg});
 }
+$('b3elev').onclick=()=>{const v=prompt('Bucket tip is on a point with elevation (m):');if(v!==null&&!isNaN(parseFloat(v)))send({cmd:'calElev',elev:parseFloat(v)})};
+$('b3dir').onclick=()=>send({cmd:'dirArm'});
+$('b3a').onclick=()=>send({cmd:'ptA'});
+$('b3b').onclick=()=>send({cmd:'ptB'});
+$('b3hdg').onclick=()=>send({cmd:'resetHeading'});
 $('calcab').onclick=()=>send({cmd:'cal',what:'cab'});
 $('caltilt').onclick=()=>send({cmd:'cal',what:'tilt'});
 $('chkrec').onclick=()=>{if(!live.ok)return toast('No solution',false);chk.push(live.h);showChk()};
@@ -225,15 +264,16 @@ function showChk(){if(!chk.length){$('chkout').textContent='';return}
   $('chkout').textContent=`${chk.length} points, spread ${fmt(mx-mn)}  [${chk.map(v=>fmt(v)).join(', ')}]`;}
 
 // ---------- dig screen ----------
-function updGradeBtns(){$('dval').textContent='Depth '+fmt(cfg.depth);$('sval').textContent='Slope '+(cfg.slopePct||0).toFixed(2)+'%';}
+function is3D(){return live.mode=='3D'}
+function updGradeBtns(){$('dval').textContent=(is3D()&&live.telev!==undefined)?'Grade '+live.telev.toFixed(3)+' m':'Depth '+fmt(cfg.depth);$('sval').textContent='Slope '+(cfg.slopePct||0).toFixed(2)+'%';}
 function stepLen(){return units=='cm'?0.01:units=='m'?0.01:units=='in'?0.0254:0.03048}
 $('dminus').onclick=()=>send({cmd:'grade',cfg:{depth:Math.round(((cfg.depth||0)-stepLen())*10000)/10000}});
 $('dplus').onclick=()=>send({cmd:'grade',cfg:{depth:Math.round(((cfg.depth||0)+stepLen())*10000)/10000}});
 $('sminus').onclick=()=>send({cmd:'grade',cfg:{slopePct:Math.round(((cfg.slopePct||0)-0.25)*100)/100}});
 $('splus').onclick=()=>send({cmd:'grade',cfg:{slopePct:Math.round(((cfg.slopePct||0)+0.25)*100)/100}});
-$('dval').onclick=()=>{const v=prompt('Grade depth below benchmark ('+U[units].s.trim()+'):',((cfg.depth||0)*U[units].f).toFixed(U[units].d));if(v!==null&&!isNaN(parseFloat(v)))send({cmd:'grade',cfg:{depth:parseFloat(v)/U[units].f}})};
+$('dval').onclick=()=>{if(is3D()){const v=prompt('Grade elevation at the grade point (m):',live.telev!==undefined?live.telev.toFixed(3):'');if(v!==null&&!isNaN(parseFloat(v)))send({cmd:'targetElev',elev:parseFloat(v)});return}const v=prompt('Grade depth below benchmark ('+U[units].s.trim()+'):',((cfg.depth||0)*U[units].f).toFixed(U[units].d));if(v!==null&&!isNaN(parseFloat(v)))send({cmd:'grade',cfg:{depth:parseFloat(v)/U[units].f}})};
 $('sval').onclick=()=>{const v=prompt('Slope % (+ rises going away from machine):',cfg.slopePct||0);if(v!==null&&!isNaN(parseFloat(v)))send({cmd:'grade',cfg:{slopePct:parseFloat(v)}})};
-$('bbench').onclick=()=>{if(confirm('Bucket on the benchmark? Set bench here.'))send({cmd:'bench'})};
+$('bbench').onclick=()=>{if(confirm(is3D()?'Set the 3D grade point at the bucket tip? (grade = this elevation minus depth)':'Bucket on the benchmark? Set bench here.'))send({cmd:'bench'})};
 $('bhold').onclick=()=>send({cmd:live.hold?'resume':'hold'});
 $('bclear').onclick=()=>{if(confirm('Clear benchmark?'))send({cmd:'clearBench'})};
 $('brst').onclick=()=>{if(confirm('Restart controller?'))send({cmd:'restart'})};
@@ -247,8 +287,20 @@ const BAR=11;for(let i=0;i<BAR;i++)$('bar').appendChild(document.createElement('
 function render(){
   const L=live;
   $('err').textContent=L.ok?'':(L.err||'');
-  $('benchlbl').textContent=L.bench?(L.hold?'TRANSFER HELD':'Bench set'):'No benchmark';
-  $('bhold').textContent=L.hold?'RESUME':'HOLD';
+  const m3=L.mode=='3D';
+  $('benchlbl').textContent=m3?(L.bench?'Grade point set':'No grade point'):(L.bench?(L.hold?'TRANSFER HELD':'Bench set'):'No benchmark');
+  $('bhold').textContent=L.hold?'RESUME':'HOLD';$('bhold').style.visibility=(L.mode=='2D')?'visible':'hidden';
+  $('bbench').textContent=m3?'SET GRADE PT':'BENCH';
+  chip('cmode',L.mode||'--',L.mode=='3D'?'g':L.mode=='2D HOLD'?'y':L.mode=='2D'?'':'r');
+  const G=L.gnss;
+  if(G){const q=G.q,nm={0:'NO FIX',1:'GPS',2:'DGPS',4:'RTK FIX',5:'RTK FLOAT'}[q]||'NO GNSS';
+    chip('cgnss',(G.q!==undefined?nm+' '+G.sv+'sv':'GNSS: '+G.st),q==4?'g':q==5?'y':'r');
+    const N=L.ntrip||{};chip('cntrip','NTRIP '+(N.st=='receiving'&&N.age<5000?'OK':N.st||'off'),N.st=='receiving'&&N.age<5000?'g':N.st=='off'?'':'y');
+    const H=L.hdg||{};chip('chdg',H.ok?('HDG '+Math.round(H.az)+'\u00b0'+(H.st==2?' (gyro)':'')):('HDG swing '+(H.arc||0)+'/70\u00b0'),H.ok?(H.st==2?'y':'g'):'');
+  }else['cgnss','cntrip','chdg'].forEach(i=>$(i).style.display='none');
+  $('warn').textContent=L.approx?'No heading: slope uses machine position - swing 90\u00b0':(L.mode=='2D HOLD'?'RTK lost - holding grade in 2D, don\'t track':'');
+  $('rellbl').textContent=m3?'Tip elevation':'Height vs bench';
+  updGradeBtns();
   const big=$('big');
   let col='var(--panel)',arrow='',lab='NO BENCH',dv='--';
   if(L.ok&&L.delta!==undefined){
@@ -256,13 +308,15 @@ function render(){
     if(L.state>0){col='#5a1612';arrow='&#9660;';lab='ABOVE GRADE'}
     else if(L.state<0){col='#10325a';arrow='&#9650;';lab='BELOW GRADE'}
     else{col='#0f4a2a';arrow='&#9679;';lab='ON GRADE'}
-  }else if(L.ok){dv=fmt(L.h);lab='HEIGHT (no bench)'}
+  }else if(L.ok&&m3&&L.elev!==undefined){dv=L.elev.toFixed(3);lab='ELEVATION (no grade pt)'}
+  else if(L.ok&&L.mode=='NO FIX'){lab='WAITING FOR RTK'}
+  else if(L.ok){dv=fmt(L.h);lab='HEIGHT (no bench)'}
   big.style.background=col;$('arrow').innerHTML=arrow;$('delta').textContent=dv;$('dlab').textContent=lab;
-  $('sub').textContent=L.ok&&L.target!==undefined?'target '+fmt(L.target,1)+' vs bench':'';
+  $('sub').textContent=!L.ok?'':(m3&&L.elev!==undefined?('tip '+L.elev.toFixed(3)+(L.telev!==undefined?'  grade '+L.telev.toFixed(3):'  (no grade point)')):(L.target!==undefined?'target '+fmt(L.target,1)+' vs bench':''));
   if(L.ok&&L.ld!==undefined){$('lcorner').textContent='L '+fmt(L.ld,1);$('rcorner').textContent='R '+fmt(L.rd,1)}
   else{$('lcorner').textContent='L --';$('rcorner').textContent='R --'}
   $('tiltv').textContent=L.tilt!==undefined?('tilt '+L.tilt.toFixed(1)+'°'+(L.tiltOk?'':' (hold)')):'';
-  $('rel').textContent=L.ok&&L.rel!==undefined?fmt(L.rel,1):'--';
+  $('rel').textContent=m3?(L.elev!==undefined?L.elev.toFixed(3)+' m':'--'):(L.ok&&L.rel!==undefined?fmt(L.rel,1):'--');
   $('reach').textContent=L.ok?fmt(L.reach):'--';
   $('pr').textContent=L.ok?(L.pitch.toFixed(1)+'° / '+L.roll.toFixed(1)+'°'):'--';
   $('edge').textContent=L.ok&&L.edge!==undefined?L.edge.toFixed(1)+'%':'--';
@@ -272,12 +326,23 @@ function render(){
   for(let i=0;i<BAR;i++){const c=i<(BAR-1)/2?'var(--up)':i>(BAR-1)/2?'var(--down)':'var(--on)';bars[i].style.background=i==idx?c:'#222'}
   draw();sens();beepState();
 }
+function chip(id,t,c){const e=$(id);e.style.display='';e.textContent=t;e.className='chip'+(c?' '+c:'')}
 function sens(){
   if(!$('setup').classList.contains('on'))return;
   const S=live.sens||{},tb=$('senstab').tBodies[0];
   tb.innerHTML=Object.keys(S).map(k=>{const s=S[k];const st=s.age>600?'<span style="color:var(--up)">LOST</span>':(s.ok?(s.still?'still':'moving'):'<span style="color:var(--up)">FAULT</span>');
-    return `<tr><td>${k}</td><td>${st}</td><td>${s.hz.toFixed(0)} Hz</td><td>${s.lost}</td><td>${s.batt!==undefined?s.batt+' V':''}</td><td>${s.temp!==undefined?s.temp+' C':''}</td><td>${s.up.map(v=>v.toFixed(3)).join(', ')}</td></tr>`}).join('');
+    return `<tr><td>${k}</td><td>${s.link||''}</td><td>${st}</td><td>${s.hz.toFixed(0)} Hz</td><td>${s.lost}</td><td>${s.batt!==undefined?s.batt+' V':''}</td><td>${s.temp!==undefined?s.temp+' C':''}</td><td>${s.up.map(v=>v.toFixed(3)).join(', ')}</td></tr>`}).join('');
   const L=live;
+  $('canst').textContent=L.can?`CAN bus: ${L.can.st}, ${L.can.rx} frames, bus-off ${L.can.boff}x`:'';
+  const G=L.gnss,N=L.ntrip||{},H=L.hdg||{};
+  $('gnsstab').innerHTML=G?[
+    ['Receiver',G.st+(G.baud?' @ '+G.baud+' baud':'')],
+    ['Fix',G.q!==undefined?(({0:'none',1:'GPS',2:'DGPS',4:'RTK fixed',5:'RTK float'})[G.q]+', '+G.sv+' sats, H '+(G.hacc*100).toFixed(1)+' cm, V '+(G.vacc*100).toFixed(1)+' cm'):'--'],
+    ['Hotspot WiFi',L.wifi?'connected':'not connected'],
+    ['NTRIP',(N.st||'off')+(N.kb!==undefined?', '+N.kb+' kB':'')+(N.age!==undefined?', last data '+(N.age/1000).toFixed(1)+' s ago':'')],
+    ['Heading',H.ok?(Math.round(H.az)+'\u00b0 '+(H.st==1?'(locked on swing centre)':'(gyro only - swing to re-lock)')):('learning: swing '+(H.arc||0)+' of 70\u00b0'+(H.gyro?'':' (no cab gyro - slower)'))],
+    ['Mode',L.mode||'--']
+  ].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''):'<tr><td>GNSS disabled</td></tr>';
   if(L.ok){$('angles').textContent=`boom ${L.boom.toFixed(2)}°  stick ${L.stick.toFixed(2)}°  bucket ${L.bucket.toFixed(2)}°`+(cfg.bucketMode==1?`  guide ${L.guide.toFixed(2)}°`:'')+`  lean ${L.lean.toFixed(2)}°  pitch ${L.pitch.toFixed(2)}°  roll ${L.roll.toFixed(2)}°`+(L.tilt!==undefined?`  tilt ${L.tilt.toFixed(2)}°`:'')+`  tip height ${fmt(L.h)}`;
     ['boom','stick','bucket','guide'].forEach(k=>{const e=$('cnow_'+k);if(e)e.textContent='now: '+(L[k]!==undefined?L[k].toFixed(2)+'°':'--')});}
   else $('angles').textContent=L.err||'';
@@ -302,11 +367,10 @@ function draw(){
   cx.fillStyle='#2b3a46';t=P(-0.6,2.3);cx.fillRect(t[0],t[1],0.9*s,1.3*s);
   const L=live;
   // target grade line
-  if(L.ok&&L.bench&&L.bh!==undefined){
-    const tz=x=>L.bh-(cfg.depth||0)+(cfg.slopePct||0)/100*(x-L.br);
+  if(L.ok&&L.tz!==undefined&&L.pts){
+    const tx=L.pts[4][0],tz=x=>L.tz+(L.ts||0)/100*(x-tx);
     cx.strokeStyle='#2ee87a';cx.lineWidth=3*dpr;cx.setLineDash([10*dpr,6*dpr]);
     a=P(0.5,tz(0.5));b=P(x1,tz(x1));cx.beginPath();cx.moveTo(a[0],a[1]);cx.lineTo(b[0],b[1]);cx.stroke();cx.setLineDash([]);
-    const bm=P(L.br,L.bh);cx.fillStyle='#ffc531';cx.beginPath();cx.moveTo(bm[0],bm[1]);cx.lineTo(bm[0]-7*dpr,bm[1]-12*dpr);cx.lineTo(bm[0]+7*dpr,bm[1]-12*dpr);cx.fill();
   }
   if(!L.ok||!L.pts)return;
   const pts=L.pts.slice(1).map(p=>P(p[0],p[1]));

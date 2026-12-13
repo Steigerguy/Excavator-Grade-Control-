@@ -104,6 +104,8 @@ struct Solution {
   const char* error = "";
 
   float pitchDeg = 0, rollDeg = 0;  // machine (from cab sensor)
+  bool cabValid = false;            // cab sensor used
+  Vec3 cabUp{0, 1, 0};              // level-corrected "up" in house frame (forward, up, right)
   float leanDeg = 0;                // arm plane lean
   float boomDeg = 0, stickDeg = 0;  // in-plane, above horizontal
   float bucketDeg = 0;              // A->tip line, in-plane, above horizontal
@@ -115,6 +117,11 @@ struct Solution {
   Vec3 foot, stickPin, bucketPin, tip, tipLeft, tipRight;  // world, metres
   float reach = 0;                  // horizontal distance swing centre -> tip
 };
+
+// A point fixed on the house (forward, left, up from ground under the swing
+// centre) expressed in the LEVEL house frame (forward-horizontal, left-horizontal, up),
+// given the house "up" vector (forward, up, right) from the cab sensor.
+Vec3 bodyToLevel(const Vec3& cabUp, float fwd, float left, float up);
 
 // Solve the full chain. `prevTiltDeg` lets tilt hold its last value when unobservable.
 Solution solve(const Geometry& g, const SensorSet& s, float prevTiltDeg = 0);

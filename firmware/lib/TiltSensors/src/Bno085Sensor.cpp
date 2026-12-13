@@ -23,12 +23,23 @@
 #ifndef BNO_GRAVITY_SIGN
 #define BNO_GRAVITY_SIGN 1
 #endif
+// I2C is only good for ~30 cm of cable. For a remote BNO085 use a differential
+// I2C extender (PCA9615) at each end and build with -DBNO_I2C_HZ=100000.
+// Note: the Adafruit library keeps its state in globals, so ONE BNO085 per ESP32.
+// For a stick box that also reads remote sensors, use SCL3300s.
+#ifndef BNO_I2C_HZ
+#define BNO_I2C_HZ 400000
+#endif
 
 class Bno085Sensor : public TiltSensor {
  public:
   bool begin() override {
-    Wire.begin(BNO_SDA, BNO_SCL);
-    Wire.setClock(400000);
+    static bool wireStarted = false;
+    if (!wireStarted) {
+      Wire.begin(BNO_SDA, BNO_SCL);
+      Wire.setClock(BNO_I2C_HZ);
+      wireStarted = true;
+    }
     if (!bno_.begin_I2C(0x4A, &Wire) && !bno_.begin_I2C(0x4B, &Wire)) return false;
     return enableReports();
   }
@@ -75,6 +86,7 @@ class Bno085Sensor : public TiltSensor {
   TiltSample last_;
 };
 
-TiltSensor* createTiltSensor() { return new Bno085Sensor(); }
+TiltSensor* createTiltSensor(int) { return new Bno085Sensor(); }
+int tiltSensorSlots() { return 1; }
 
 #endif  // SENSOR_BNO085
