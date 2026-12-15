@@ -31,6 +31,10 @@ static constexpr uint32_t kStaleMs = 600;       // sensor considered lost after 
 static constexpr uint32_t kFixStaleMs = 1500;   // GNSS fix considered lost after this
 
 static AppConfig cfg;
+static BucketSet buckets;         // bucket profiles; the active one is loaded in cfg.geo
+static BucketAuto bucketAuto;     // tilt sensor on the bus -> tilt profile, and back
+static uint8_t bucketEvent = BucketAuto::NONE;  // set in compute(), handled in loop()
+static bool bucketPrompt = false; // tablet asks "which bucket is on?"
 static GradeState gstate;          // 2D benchmark (user)
 static Design3D design;            // 3D grade point (user)
 static GradeSettings shadowSet;    // 2D "hold" used when RTK drops out in auto mode
@@ -231,6 +235,10 @@ static void compute() {
 
   snapshotSensors(sensors, yaw, cabGyro);
   if (cabGyro) hdg.gyro(yaw, dt);
+  {
+    uint8_t ev = bucketAuto.update(buckets, cfg.geo, sensors.have[ROLE_TILT], now);
+    if (ev != BucketAuto::NONE) bucketEvent = ev;
+  }
   sol = solve(cfg.geo, sensors, prevTilt);
   if (sol.valid && sol.tiltValid) prevTilt = sol.tiltDeg;
 
@@ -302,6 +310,8 @@ static String liveJson() {
   d["mode"] = modeName();
   d["bench"] = activeMode == AM_3D ? design.set : (activeMode == AM_2D_HOLD ? true : gstate.benchSet);
   d["hold"] = gstate.transferHeld;
+  d["bkt"] = buckets.p[buckets.active].name;
+  d["bktAsk"] = bucketPrompt;
   if (sol.valid) {
     d["h"] = r4(readout.refH);
     d["reach"] = r4(sol.reach);
@@ -405,6 +415,14 @@ static void sendConfig(int client) {
   info["ip"] = WiFi.localIP().toString();
   info["design"] = design.set;
   info["ptA"] = design.ptASet;
+  JsonObject bk = d["buckets"].to<JsonObject>();
+  bk["active"] = buckets.active;
+  JsonArray bl = bk["list"].to<JsonArray>();
+  for (int i = 0; i < buckets.count; i++) {
+    JsonObject o = bl.add<JsonObject>();
+    o["name"] = buckets.p[i].name;
+    o["tilt"] = buckets.p[i].tilt;
+  }
   String s;
   serializeJson(d, s);
   if (client < 0) ws.broadcastTXT(s);
@@ -419,6 +437,49 @@ static void sendMsg(uint8_t client, bool ok, const char* text) {
   String s;
   serializeJson(d, s);
   ws.sendTXT(client, s);
+}
+
+static void broadcastMsg(bool ok, const char* text) {
+  JsonDocument d;
+  d["type"] = "msg";
+  d["ok"] = ok;
+  d["text"] = text;
+  String s;
+  serializeJson(d, s);
+  ws.broadcastTXT(s);
+}
+
+// Working geometry changed (Setup save / calibration): keep the active bucket in step.
+static void storeActiveBucket() {
+  captureBucket(cfg.geo, buckets.p[buckets.active]);
+  saveBuckets(buckets);
+}
+
+static void bucketsChanged() {
+  saveConfig(cfg);
+  saveBuckets(buckets);
+  sendConfig(-1);
+}
+
+static void handleBucketEvent(uint8_t ev) {
+  char t[96];
+  const char* name = buckets.p[buckets.active].name;
+  switch (ev) {
+    case BucketAuto::TILT_ON:
+      bucketPrompt = false;
+      bucketsChanged();
+      snprintf(t, sizeof(t), "Tilt sensor found - using %s", name);
+      return broadcastMsg(true, t);
+    case BucketAuto::TILT_ON_NONE:
+      return broadcastMsg(false, "Tilt sensor found but no tilt bucket saved - Setup > Buckets > New, tick Tilt bucket");
+    case BucketAuto::TILT_OFF:
+      bucketPrompt = true;  // we guessed the last plain bucket; operator confirms
+      bucketsChanged();
+      snprintf(t, sizeof(t), "Tilt sensor gone - using %s", name);
+      return broadcastMsg(false, t);
+    case BucketAuto::TILT_OFF_NONE:
+      return broadcastMsg(false, "Tilt sensor gone and no plain bucket saved - check the tilt bucket plug, or add a bucket in Setup > Buckets");
+  }
 }
 
 // ---- Commands from the tablet -----------------------------------------------
@@ -554,6 +615,7 @@ static void handleCommand(uint8_t client, JsonObjectConst m) {
     JsonObjectConst c = m["cfg"];
     bool restart = configFromJson(cfg, c);
     saveConfig(cfg);
+    storeActiveBucket();
     ntrip::configure(cfg.ntrip);
     sendConfig(-1);
     return sendMsg(client, true, restart ? "Saved. WiFi/GNSS changes apply after restart." : "Saved");
@@ -570,9 +632,52 @@ static void handleCommand(uint8_t client, JsonObjectConst m) {
     else ok = calibrateLink(cfg.geo, sensors, roleFromName(what), deg);
     if (ok) {
       saveConfig(cfg);
+      storeActiveBucket();
       sendConfig(-1);
     }
     return sendMsg(client, ok, ok ? "Calibration saved" : "Calibration failed - is that sensor online?");
+  }
+  // ---- bucket profiles
+  if (!strcmp(cmd, "bucketSelect")) {
+    int i = m["i"] | -1;
+    if (i < 0 || !buckets.select((uint8_t)i, cfg.geo)) return sendMsg(client, false, "No such bucket");
+    bucketPrompt = false;
+    bucketsChanged();
+    char t[64];
+    snprintf(t, sizeof(t), "Bucket: %s", buckets.p[i].name);
+    return sendMsg(client, true, t);
+  }
+  if (!strcmp(cmd, "bucketNew")) {
+    // Copy of the active bucket; edit its sizes in Setup and calibrate with it on.
+    int i = buckets.add(m["name"] | "Bucket", cfg.geo);
+    if (i < 0) return sendMsg(client, false, "Bucket list full (8)");
+    if (m["tilt"].is<bool>()) {
+      cfg.geo.tiltEnabled = m["tilt"];
+      storeActiveBucket();
+    }
+    bucketPrompt = false;
+    bucketsChanged();
+    return sendMsg(client, true, "Bucket added and selected - set its sizes below and Save");
+  }
+  if (!strcmp(cmd, "bucketRename")) {
+    int i = m["i"] | -1;
+    const char* name = m["name"] | "";
+    if (i < 0 || i >= buckets.count || !*name) return sendMsg(client, false, "Rename failed");
+    strncpy(buckets.p[i].name, name, sizeof(buckets.p[i].name) - 1);
+    buckets.p[i].name[sizeof(buckets.p[i].name) - 1] = 0;
+    saveBuckets(buckets);
+    sendConfig(-1);
+    return sendMsg(client, true, "Renamed");
+  }
+  if (!strcmp(cmd, "bucketDelete")) {
+    int i = m["i"] | -1;
+    if (i < 0 || !buckets.remove((uint8_t)i, cfg.geo)) return sendMsg(client, false, "Can't delete the only bucket");
+    bucketsChanged();
+    return sendMsg(client, true, "Bucket deleted");
+  }
+  if (!strcmp(cmd, "bucketOk")) {  // operator confirmed the bucket after the prompt
+    bucketPrompt = false;
+    return;
   }
   if (!strcmp(cmd, "restart")) {
     sendMsg(client, true, "Restarting");
@@ -607,6 +712,7 @@ static void startWifi() {
 void setup() {
   Serial.begin(115200);
   loadConfig(cfg);
+  loadBuckets(buckets, cfg.geo);
   loadGradeState(gstate);
   loadDesign(design);
   gstate.transferHeld = gstate.transferHeld && gstate.benchSet;
@@ -651,6 +757,11 @@ void loop() {
   if (now - lastSolve >= 50) {
     lastSolve = now;
     compute();
+  }
+  if (bucketEvent != BucketAuto::NONE) {
+    uint8_t ev = bucketEvent;
+    bucketEvent = BucketAuto::NONE;
+    handleBucketEvent(ev);
   }
   if (now - lastSend >= 100 && ws.connectedClients() > 0) {
     lastSend = now;

@@ -201,3 +201,17 @@ void loadGradeState(GradeState& st) { loadBlob("bench", st); }
 void saveGradeState(const GradeState& st) { saveBlob("bench", st); }
 void loadDesign(Design3D& d) { loadBlob("design", d); }
 void saveDesign(const Design3D& d) { saveBlob("design", d); }
+
+void loadBuckets(BucketSet& b, Geometry& geo) {
+  b = BucketSet();
+  loadBlob("buckets", b);
+  bool ok = b.count >= 1 && b.count <= BucketSet::kMax && b.active < b.count;
+  for (int i = 0; ok && i < b.count; i++) b.p[i].name[sizeof(b.p[i].name) - 1] = 0;
+  if (!ok) {
+    b = BucketSet();
+    captureBucket(geo, b.p[0]);
+    strcpy(b.p[0].name, geo.tiltEnabled ? "Tilt bucket" : "Bucket 1");
+  }
+  b.select(b.active, geo);
+}
+void saveBuckets(const BucketSet& b) { saveBlob("buckets", b); }

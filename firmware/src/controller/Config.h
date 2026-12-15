@@ -4,6 +4,7 @@
 #include <Kinematics.h>
 #include <Grade.h>
 #include <Grade3D.h>
+#include <Bucket.h>
 #include "Ntrip.h"
 
 struct NetConfig {
@@ -40,5 +41,9 @@ void saveConfig(const AppConfig& c);
 
 void loadGradeState(grade::GradeState& st);
 void saveGradeState(const grade::GradeState& st);
+// Bucket profiles. First boot (or after a firmware change of the profile layout)
+// creates one profile from the current geometry. Loads the active profile into geo.
+void loadBuckets(grade::BucketSet& b, grade::Geometry& geo);
+void saveBuckets(const grade::BucketSet& b);
 void loadDesign(grade::Design3D& d);
 void saveDesign(const grade::Design3D& d);

@@ -53,12 +53,22 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
 .chip.g{background:#0f4a2a;color:#bff5d4}.chip.y{background:#5a4a10;color:#ffe9a8}.chip.r{background:#5a1612;color:#ffc9c4}
 #warn{color:var(--acc);font-size:14px;font-weight:600;text-align:center}
 .lr{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:20px;font-weight:700}
+#cbkt{cursor:pointer;border:1px solid var(--line)}
+#bkdlg{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:9}
+#bkdlg.on{display:flex}
+#bkdlg>div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:300px;max-width:92%}
+#bkpick button{display:block;width:100%;margin:6px 0;text-align:left}
+#bkpick button.on{outline:3px solid var(--on)}
+.bkrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.bkrow b{flex:1}
+.bkrow button{flex:0 0 auto;min-width:90px}
 @media (max-width:760px){#dig{flex-direction:column}#left{width:100%;min-width:0}#right{padding:0 12px 12px}}
 </style></head><body>
 <div id="top">
   <span class="dot" id="conn"></span><span class="t">GRADE</span>
   <span class="chip" id="cmode">--</span><span class="chip" id="cgnss" style="display:none"></span>
   <span class="chip" id="cntrip" style="display:none"></span><span class="chip" id="chdg" style="display:none"></span>
+  <span class="chip" id="cbkt" title="Change bucket">Bucket</span>
   <span id="err"></span><span class="sp"></span>
   <span class="lbl" id="benchlbl">No benchmark</span>
   <button class="sm" id="snd">Sound off</button>
@@ -130,6 +140,13 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
   </div>
 
   <div class="card">
+    <h3>Buckets</h3>
+    <div class="help">Each bucket keeps its own tip length, edge width, linkage tip angle, tilt settings, and (sensor on the bucket) sensor trim. Boom, stick, guide link and cab are shared by all buckets. To add one: put the bucket on, press New bucket (it starts as a copy of the current one), set its sizes in "Machine geometry" below, press Save, then calibrate the bucket with it on. When the tilt bucket's sensor shows up on the CAN bus, its profile is picked automatically. When that sensor goes away, the last plain bucket is picked and you are asked which bucket is on. A benchmark stays good when you change buckets as long as the tracks don't move.</div>
+    <div id="bklist"></div>
+    <div class="row" style="margin-top:10px"><button id="bknew">New bucket...</button></div>
+  </div>
+
+  <div class="card">
     <h3>Calibration</h3>
     <div class="help">Machine on flat level concrete. For each link, measure the height of the two points above the floor with a tape (or enter an angle from a digital level held on the pin-to-pin line), then press Calibrate. Do boom, then stick, then bucket.</div>
     <div class="grid" id="calgrid"></div>
@@ -163,19 +180,25 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
   <div class="row"><button class="pri" id="save">Save settings</button></div>
 </div>
 <div id="toast"></div>
+<div id="bkdlg"><div>
+  <h3 id="bkttl">Which bucket is on?</h3>
+  <div class="help" id="bkhelp"></div>
+  <div id="bkpick"></div>
+  <div class="row" style="margin-top:10px"><button id="bkclose">Close</button></div>
+</div></div>
 
 <script>
 const $=id=>document.getElementById(id);
-let ws,cfg={},info={},live={},units=localStorage.units||'cm',sound=false,chk=[];
+let bks={list:[],active:0},bkAsk=false,ws,cfg={},info={},live={},units=localStorage.units||'cm',sound=false,chk=[];
 const AX=[[1,'+X'],[-1,'-X'],[2,'+Y'],[-2,'-Y'],[3,'+Z'],[-3,'-Z']];
 const U={cm:{f:100,d:1,s:' cm'},in:{f:39.3701,d:1,s:' in'},ft:{f:3.28084,d:2,s:' ft'},m:{f:1,d:3,s:' m'}};
 const geoSchema=[
  ['Machine',[['footFwd','Boom foot pin ahead of swing centre','len'],['footUp','Boom foot pin above track bottom','len'],['cabEnabled','Cab sensor fitted','bool'],['cab.along','Cab sensor axis pointing forward','axis'],['cab.up','Cab sensor axis pointing up','axis']]],
  ['Boom',[['boomLen','Boom foot pin to stick pin','len'],['boom.along','Sensor axis along boom','axis'],['boom.up','Sensor axis to top of boom','axis'],['boom.offset','Boom trim (deg, set by calibration)','num']]],
  ['Stick',[['stickLen','Stick pin to bucket pin','len'],['stick.along','Sensor axis along stick','axis'],['stick.up','Sensor axis to cylinder side of stick','axis'],['stick.offset','Stick trim (deg)','num']]],
- ['Bucket',[['bucketMode','Bucket sensor location','mode'],['bucketTipLen','Bucket pin to cutting edge centre','len'],['bucketWidth','Cutting edge width','len'],['bucket.along','Sensor axis along bucket (pin to tip) / along guide link','axis'],['bucket.up','Sensor axis "up" side','axis'],['bucket.offset','Sensor trim (deg)','num']]],
+ ['Bucket (saved with the selected bucket, except sensor location)',[['bucketMode','Bucket sensor location','mode'],['bucketTipLen','Bucket pin to cutting edge centre','len'],['bucketWidth','Cutting edge width','len'],['bucket.along','Sensor axis along bucket (pin to tip) / along guide link','axis'],['bucket.up','Sensor axis "up" side','axis'],['bucket.offset','Sensor trim (deg)','num']]],
  ['Bucket linkage (only if sensor is on the guide link)',[['linkBx','Guide link pivot: along stick from bucket pin (- = towards boom)','len'],['linkBy','Guide link pivot: offset to cylinder side','len'],['guideLen','Guide link length (pivot to H-link pin)','len'],['hLinkLen','H-link length','len'],['adLen','Bucket pin to H-link pin on bucket','len'],['tipFromAD','Angle from H-link pin line to tip line (deg)','num'],['linkBranch','Linkage assembly (flip if bucket reads mirrored)','branch']]],
- ['Tilt / wrist bucket',[['tiltEnabled','Tilt bucket / tilt coupler fitted','bool'],['tilt.along','Tilt sensor axis along tilt axis (away from machine)','axis'],['tilt.up','Tilt sensor axis up (when not tilted)','axis'],['tiltAxisDeg','Tilt axis angle vs pin-to-tip line (deg)','num'],['tiltPivotAlong','Tilt axis point: along pin-to-tip line','len'],['tiltPivotPerp','Tilt axis point: offset up from that line','len'],['tiltZero','Tilt zero (deg, set by calibration)','num']]]
+ ['Tilt / wrist bucket (saved with the selected bucket)',[['tiltEnabled','Tilt bucket / tilt coupler fitted','bool'],['tilt.along','Tilt sensor axis along tilt axis (away from machine)','axis'],['tilt.up','Tilt sensor axis up (when not tilted)','axis'],['tiltAxisDeg','Tilt axis angle vs pin-to-tip line (deg)','num'],['tiltPivotAlong','Tilt axis point: along pin-to-tip line','len'],['tiltPivotPerp','Tilt axis point: offset up from that line','len'],['tiltZero','Tilt zero (deg, set by calibration)','num']]]
 ];
 const gradeSchema=[['depth','Grade depth below benchmark / grade point','len'],['slopePct','Slope % (2D: + rises going out; 3D: + rises toward slope direction)','num'],['crossPct','3D cross slope % (+ rises to the right)','num'],['azDeg','3D slope direction (deg from north)','num'],['tolerance','On-grade window (+/-)','len'],['refPoint','Measure from','ref']];
 const gnssSchema=[['gnssEnabled','GNSS receiver fitted','bool'],['mode','Mode','gmode'],['allowFloat','Allow RTK float for 3D (not recommended)','bool'],['heightRef','Elevations','href'],['antFwd','Antenna: forward of swing centre (- = behind)','len'],['antLeft','Antenna: left of swing centre (- = right)','len'],['antUp','Antenna phase centre above track bottom','len'],['elevTrim','Elevation trim (set by known-elevation check)','len'],['gnssBaud','Receiver baud (0 = auto)','int'],['gnssAutoCfg','Auto-configure F9P (NAV-PVT 10 Hz, RTCM in)','bool']];
@@ -192,7 +215,7 @@ function connect(){
   ws.onclose=()=>{$('conn').style.background='var(--up)';setTimeout(connect,1000)};
   ws.onmessage=e=>{const m=JSON.parse(e.data);
     if(m.type=='live'){live=m;render()}
-    else if(m.type=='config'){cfg=m.cfg;info=m.info||{};buildForms();updGradeBtns();
+    else if(m.type=='config'){cfg=m.cfg;info=m.info||{};bks=m.buckets||bks;buildForms();buildBuckets();updGradeBtns();
       $('netinfo').textContent='Controller radio MAC (for wireless nodes: "ctrl" command): '+(info.mac||'?')+(info.ip&&info.ip!='0.0.0.0'?'   Hotspot IP: '+info.ip:'')}
     else if(m.type=='msg')toast(m.text,m.ok)};
 }
@@ -230,6 +253,31 @@ function readForms(){
     else o[k]=e.value});
   return o;
 }
+
+// ---------- buckets ----------
+function esc(t){return String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')}
+function bkName(b){return esc(b.name)+(b.tilt?' (tilt)':'')}
+function buildBuckets(){
+  $('bklist').innerHTML=bks.list.map((b,i)=>`<div class="bkrow"><b>${bkName(b)}${i==bks.active?' &#10003;':''}</b>
+    ${i==bks.active?'':`<button class="sm" onclick="send({cmd:'bucketSelect',i:${i}})">Use</button>`}
+    <button class="sm" onclick="bkRename(${i})">Rename</button>
+    ${bks.list.length>1?`<button class="sm" onclick="bkDelete(${i})">Delete</button>`:''}</div>`).join('');
+  if($('bkdlg').classList.contains('on'))fillPick();
+}
+function bkRename(i){const n=prompt('Bucket name:',bks.list[i].name);if(n&&n.trim())send({cmd:'bucketRename',i:i,name:n.trim().slice(0,19)})}
+function bkDelete(i){if(confirm('Delete bucket "'+bks.list[i].name+'"?'))send({cmd:'bucketDelete',i:i})}
+$('bknew').onclick=()=>{const n=prompt('Name for the new bucket (e.g. Dig 600, Ditch 1200, Tilt 1000):');if(!n||!n.trim())return;
+  send({cmd:'bucketNew',name:n.trim().slice(0,19),tilt:confirm('Is it a tilt bucket (has its own tilt sensor)?')})};
+function fillPick(){$('bkpick').innerHTML=bks.list.map((b,i)=>`<button class="${i==bks.active?'on':''}" onclick="bkPick(${i})">${bkName(b)}</button>`).join('')}
+function openBk(ask){
+  $('bkttl').textContent=ask?'Tilt sensor gone - which bucket is on?':'Bucket';
+  $('bkhelp').textContent=ask?'The tilt bucket\'s sensor stopped reporting, so the last plain bucket was picked. Tap the bucket that is on now. (If the tilt bucket is still on, check its plug: it switches back by itself.)':'';
+  $('bkclose').textContent=ask?'Yes, this one is right':'Close';
+  fillPick();$('bkdlg').classList.add('on');
+}
+function bkPick(i){send({cmd:'bucketSelect',i:i});$('bkdlg').classList.remove('on')}
+$('bkclose').onclick=()=>{if(live.bktAsk)send({cmd:'bucketOk'});$('bkdlg').classList.remove('on')};
+$('cbkt').onclick=()=>openBk(!!live.bktAsk);
 
 // ---------- calibration ----------
 const calItems=[['boom','Boom','boomLen','boom foot pin','stick pin'],['stick','Stick','stickLen','stick pin','bucket pin'],['bucket','Bucket (pin to edge)','bucketTipLen','bucket pin','cutting edge centre'],['guide','Guide link (linkage mode)','guideLen','guide link pivot','H-link pin']];
@@ -291,6 +339,10 @@ function render(){
   $('benchlbl').textContent=m3?(L.bench?'Grade point set':'No grade point'):(L.bench?(L.hold?'TRANSFER HELD':'Bench set'):'No benchmark');
   $('bhold').textContent=L.hold?'RESUME':'HOLD';$('bhold').style.visibility=(L.mode=='2D')?'visible':'hidden';
   $('bbench').textContent=m3?'SET GRADE PT':'BENCH';
+  if(L.bkt!==undefined)chip('cbkt',L.bkt,L.bktAsk?'y':'');
+  if(L.bktAsk&&!bkAsk)openBk(true);
+  if(!L.bktAsk&&bkAsk&&$('bkttl').textContent.startsWith('Tilt'))$('bkdlg').classList.remove('on');
+  bkAsk=!!L.bktAsk;
   chip('cmode',L.mode||'--',L.mode=='3D'?'g':L.mode=='2D HOLD'?'y':L.mode=='2D'?'':'r');
   const G=L.gnss;
   if(G){const q=G.q,nm={0:'NO FIX',1:'GPS',2:'DGPS',4:'RTK FIX',5:'RTK FLOAT'}[q]||'NO GNSS';

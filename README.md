@@ -25,6 +25,7 @@ cut/fill on a tablet.
 | **2D HOLD** | If RTK drops out (trees, buildings, cell signal), it keeps the current grade in 2D so you can keep digging. Don't track until the fix is back. |
 | **2D** (indoors / no GNSS) | Benchmark, depth, slope along the arm, bench transfer. |
 | **Tilt / wrist bucket** | Left/right corner cut/fill, tilt angle, cutting-edge cross slope. |
+| **Bucket profiles** | Save each bucket (digging, ditching, tilt) with its own sizes and tilt settings and pick it from the tablet. Plug in the tilt bucket and its profile is selected automatically. Unplug it and the controller goes back to the last plain bucket and asks which one is on. |
 | **Linkage bucket sensor** | The sensor lives on the guide link (better protected). The bucket angle comes from solving the four-bar linkage, so swapping buckets only means changing the bucket dimensions. |
 | **Tablet** | Big cut/fill, light bar, tones like a laser receiver, side view, status chips (mode, RTK, NTRIP, heading). |
 | **Calibration from the tablet** | Tape measure or digital level per link, cab level, tilt zero, known-elevation check, and a touch-point accuracy check. |
@@ -135,6 +136,7 @@ Park on **flat, level concrete**.
 
 1. **Geometry:** enter pin-to-pin lengths, the boom foot pin position, the bucket (pin → cutting edge centre, width), linkage dimensions
    if the bucket sensor is on the guide link, tilt-axis details for a tilt bucket, and the antenna position.
+   Bucket and tilt values belong to the bucket selected under Setup → Buckets (see *Changing buckets*).
 2. **Cab level:** *Machine is level: set cab level*.
 3. **Boom → stick → bucket (→ guide link):** enter the height of both points above the floor (or a digital-level angle) and press *Calibrate*.
 4. **Tilt zero:** put a level on the cutting edge, tilt it to 0, and press *Cutting edge is level: zero tilt*.
@@ -156,8 +158,28 @@ Park on **flat, level concrete**.
 **2D (indoors or no GNSS):** the same as before. BENCH on the benchmark, Depth, Slope along the arm, and HOLD/RESUME to move the machine.
 Set Mode to *2D only* under Setup → GNSS to stay in 2D.
 
+### Changing buckets
+
+Each bucket has a **profile**. A profile saves the tip length, edge width, linkage tip angle, all tilt settings, and the
+bucket sensor's trim if that sensor sits on the bucket. The boom, stick, guide link, cab and antenna settings are shared.
+
+**Add a bucket once:** put it on, then go to Setup → Buckets → *New bucket...* and name it (e.g. `Dig 600`, `Ditch 1200`, `Tilt 1000`).
+The new profile starts as a copy of the current one. Enter its sizes under Machine geometry, press Save, then do the bucket
+calibration (and *zero tilt* for a tilt bucket) with that bucket on. Setup saves and calibrations always go into the selected profile.
+
+**Swap buckets:** tap the bucket chip in the top bar and pick the bucket that is on. The benchmark / grade point stays good
+as long as the tracks don't move.
+
+**Tilt bucket on the chain:** keep the guide-link node **last** on the CAN chain, with its 120 Ω jumper (JP1) bridged. The tilt bucket
+node goes in between: stick → tilt bucket → guide link. To take the tilt bucket off, unplug it and plug the guide-link cable straight
+into the stick cable. Use the same Deutsch pin order everywhere.
+- Tilt sensor shows up on the bus for 1.5 s → the last used tilt profile is selected, with a message on the tablet.
+- Tilt sensor gone for 3 s → the last used plain bucket is selected and the tablet asks *which bucket is on?* Tap the
+  right one or confirm. If the tilt bucket is still on (loose plug), it switches back as soon as the sensor reports again.
+- A bucket you pick by hand is never overridden while nothing changes on the bus.
+
 **Display:** arrow down / red = above grade (take more). Arrow up / blue = below grade. Green = on grade.
-Top-bar chips: mode (`3D`, `2D`, `2D HOLD`), RTK status and satellites, NTRIP, heading.
+Top-bar chips: mode (`3D`, `2D`, `2D HOLD`), the selected bucket (tap it to change buckets; yellow = please confirm), RTK status and satellites, NTRIP, heading.
 
 ---
 
@@ -187,7 +209,7 @@ All of this lives in `firmware/lib/GradeCore`: pure C++ with unit tests (`pio te
 ```
 firmware/
   platformio.ini
-  lib/GradeCore/      kinematics, 2D/3D grade, swing heading, GNSS/UBX/GGA, CAN + radio formats (pure C++, tested)
+  lib/GradeCore/      kinematics, bucket profiles, 2D/3D grade, swing heading, GNSS/UBX/GGA, CAN + radio formats (pure C++, tested)
   lib/TiltSensors/    SCL3300 (multi-sensor SPI) and BNO085 drivers
   lib/CanLink/        ESP32 CAN (TWAI) wrapper
   src/node/           sensor node firmware (1-3 sensors, CAN or radio)
