@@ -74,7 +74,7 @@ class Bno085Sensor : public TiltSensor {
   }
 
   const char* name() const override { return "BNO085"; }
-  uint8_t type() const override { return grade::SENSOR_BNO085; }
+  uint8_t type() const override { return grade::SENSOR_TYPE_BNO085; }
 
  private:
   bool enableReports() {

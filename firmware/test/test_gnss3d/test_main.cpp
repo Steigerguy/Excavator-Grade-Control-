@@ -39,11 +39,11 @@ void test_can_roundtrip() {
   float t, b;
   uint8_t ty, ver;
   uint16_t er;
-  canEncodeStatus(23.4f, 3.91f, SENSOR_SCL3300, 5, d);
+  canEncodeStatus(23.4f, 3.91f, SENSOR_TYPE_SCL3300, 5, d);
   canDecodeStatus(d, t, b, ty, ver, er);
   TEST_ASSERT_FLOAT_WITHIN(0.05f, 23.4f, t);
   TEST_ASSERT_FLOAT_WITHIN(0.001f, 3.91f, b);
-  TEST_ASSERT_EQUAL(SENSOR_SCL3300, ty);
+  TEST_ASSERT_EQUAL(SENSOR_TYPE_SCL3300, ty);
   TEST_ASSERT_EQUAL(5, er);
 
   uint8_t role, msg;

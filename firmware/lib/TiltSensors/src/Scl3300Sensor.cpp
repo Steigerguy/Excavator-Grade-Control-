@@ -6,6 +6,9 @@
 #include "TiltSensor.h"
 #include <SPI.h>
 #include <Protocol.h>
+#ifdef GYRO_ICM42688_CS
+#include "Icm42688Gyro.h"   // optional on-board gyro (GradeNode PCB, cab node)
+#endif
 
 #ifndef SCL_CS
 #define SCL_CS 5
@@ -20,10 +23,10 @@
 #define SCL_MOSI 23
 #endif
 #ifndef SCL_CS2
-#define SCL_CS2 4      // second sensor (e.g. guide link), remote on a short shielded cable
+#define SCL_CS2 4      // second sensor (e.g. guide link), remote on a short shielded cable; -1 = none
 #endif
 #ifndef SCL_CS3
-#define SCL_CS3 32     // third sensor (e.g. tilt bucket)
+#define SCL_CS3 32     // third sensor (e.g. tilt bucket); -1 = none
 #endif
 #ifndef SCL_MODE
 #define SCL_MODE 4
@@ -73,12 +76,22 @@ class Scl3300Sensor : public TiltSensor {
     if (!spiStarted) {
       // Park every chip-select high first so sensors don't talk over each other.
       for (int p : {SCL_CS, SCL_CS2, SCL_CS3}) {
+        if (p < 0) continue;
         pinMode(p, OUTPUT);
         digitalWrite(p, HIGH);
       }
+#ifdef GYRO_ICM42688_CS
+      pinMode(GYRO_ICM42688_CS, OUTPUT);
+      digitalWrite(GYRO_ICM42688_CS, HIGH);
+#endif
       SPI.begin(SCL_SCK, SCL_MISO, SCL_MOSI, -1);
       spiStarted = true;
     }
+#ifdef GYRO_ICM42688_CS
+    // The gyro belongs to the sensor on this board (slot 1). It is only fitted on
+    // the cab node; elsewhere it simply isn't found and the node runs without it.
+    if (cs_ == SCL_CS && !gyro_.present()) gyro_.begin(GYRO_ICM42688_CS, SCL_SPI_HZ);
+#endif
     delay(2);
     xfer(CMD_WAKEUP);
     delay(1);
@@ -114,12 +127,15 @@ class Scl3300Sensor : public TiltSensor {
     out.up[2] = data(rz) * k;
     out.gyro[0] = out.gyro[1] = out.gyro[2] = 0;
     out.hasGyro = false;
+#ifdef GYRO_ICM42688_CS
+    if (gyro_.present()) out.hasGyro = gyro_.read(out.gyro);
+#endif
     if (valid(rt)) out.tempC = -273.0f + (uint16_t)((rt >> 8) & 0xFFFF) / 18.9f;
     return true;
   }
 
   const char* name() const override { return "SCL3300"; }
-  uint8_t type() const override { return grade::SENSOR_SCL3300; }
+  uint8_t type() const override { return grade::SENSOR_TYPE_SCL3300; }
 
  private:
   uint32_t xfer(uint32_t cmd) {
@@ -138,12 +154,16 @@ class Scl3300Sensor : public TiltSensor {
 
   int cs_;
   uint32_t lastUs_ = 0;
+#ifdef GYRO_ICM42688_CS
+  Icm42688Gyro gyro_;
+#endif
 };
 
 TiltSensor* createTiltSensor(int slot) {
   static const int cs[3] = {SCL_CS, SCL_CS2, SCL_CS3};
-  return new Scl3300Sensor(cs[slot < 0 || slot > 2 ? 0 : slot]);
+  return new Scl3300Sensor(cs[slot < 0 || slot >= tiltSensorSlots() ? 0 : slot]);
 }
-int tiltSensorSlots() { return 3; }
+// Slots in use = chip-selects defined (a single-sensor board sets SCL_CS2/3 = -1).
+int tiltSensorSlots() { return SCL_CS2 < 0 ? 1 : SCL_CS3 < 0 ? 2 : 3; }
 
 #endif  // SENSOR_SCL3300

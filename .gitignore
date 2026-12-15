@@ -1,3 +1,12 @@
 .pio/
 .vscode/
 *.bin
+# KiCad
+*.kicad_prl
+fp-info-cache
+*-backups/
+hardware/node-pcb/logs/
+hardware/node-pcb/*.dsn
+hardware/node-pcb/*.ses
+hardware/node-pcb/fab/gerbers/
+__pycache__/

@@ -32,67 +32,68 @@ struct Tables {
   explicit Tables(AppConfig& c) {
     Geometry& g = c.geo;
     Settings3D& t = c.s3;
-    auto F = [&](const char* k, float* p) { f[nf++] = {k, p}; };
+    // (not "F": that is Arduino's flash-string macro)
+    auto FL = [&](const char* k, float* p) { f[nf++] = {k, p}; };
     auto I = [&](const char* k, int8_t* p) { i[ni++] = {k, p}; };
     auto B = [&](const char* k, bool* p) { b[nb++] = {k, p}; };
     auto S = [&](const char* k, char* p, size_t n, bool r) { s[ns++] = {k, p, n, r}; };
 
-    F("footFwd", &g.footFwd);
-    F("footUp", &g.footUp);
+    FL("footFwd", &g.footFwd);
+    FL("footUp", &g.footUp);
     B("cabEnabled", &g.cabEnabled);
     I("cab.along", &g.cabMount.along);
     I("cab.up", &g.cabMount.up);
-    F("cabRef.x", &g.cabLevelRef.x);
-    F("cabRef.y", &g.cabLevelRef.y);
-    F("cabRef.z", &g.cabLevelRef.z);
+    FL("cabRef.x", &g.cabLevelRef.x);
+    FL("cabRef.y", &g.cabLevelRef.y);
+    FL("cabRef.z", &g.cabLevelRef.z);
 
-    F("boomLen", &g.boomLen);
+    FL("boomLen", &g.boomLen);
     I("boom.along", &g.boomMount.along);
     I("boom.up", &g.boomMount.up);
-    F("boom.offset", &g.boomMount.offsetDeg);
+    FL("boom.offset", &g.boomMount.offsetDeg);
 
-    F("stickLen", &g.stickLen);
+    FL("stickLen", &g.stickLen);
     I("stick.along", &g.stickMount.along);
     I("stick.up", &g.stickMount.up);
-    F("stick.offset", &g.stickMount.offsetDeg);
+    FL("stick.offset", &g.stickMount.offsetDeg);
 
     I("bucketMode", &g.bucketMode);
-    F("bucketTipLen", &g.bucketTipLen);
-    F("bucketWidth", &g.bucketWidth);
+    FL("bucketTipLen", &g.bucketTipLen);
+    FL("bucketWidth", &g.bucketWidth);
     I("bucket.along", &g.bucketMount.along);
     I("bucket.up", &g.bucketMount.up);
-    F("bucket.offset", &g.bucketMount.offsetDeg);
-    F("linkBx", &g.linkBx);
-    F("linkBy", &g.linkBy);
-    F("guideLen", &g.guideLen);
-    F("hLinkLen", &g.hLinkLen);
-    F("adLen", &g.adLen);
-    F("tipFromAD", &g.tipFromADDeg);
+    FL("bucket.offset", &g.bucketMount.offsetDeg);
+    FL("linkBx", &g.linkBx);
+    FL("linkBy", &g.linkBy);
+    FL("guideLen", &g.guideLen);
+    FL("hLinkLen", &g.hLinkLen);
+    FL("adLen", &g.adLen);
+    FL("tipFromAD", &g.tipFromADDeg);
     I("linkBranch", &g.linkBranch);
 
     B("tiltEnabled", &g.tiltEnabled);
     I("tilt.along", &g.tiltMount.along);
     I("tilt.up", &g.tiltMount.up);
-    F("tiltZero", &g.tiltZeroDeg);
-    F("tiltAxisDeg", &g.tiltAxisDeg);
-    F("tiltPivotAlong", &g.tiltPivotAlong);
-    F("tiltPivotPerp", &g.tiltPivotPerp);
+    FL("tiltZero", &g.tiltZeroDeg);
+    FL("tiltAxisDeg", &g.tiltAxisDeg);
+    FL("tiltPivotAlong", &g.tiltPivotAlong);
+    FL("tiltPivotPerp", &g.tiltPivotPerp);
 
-    F("depth", &c.grade.depth);
-    F("slopePct", &c.grade.slopePct);
-    F("tolerance", &c.grade.tolerance);
+    FL("depth", &c.grade.depth);
+    FL("slopePct", &c.grade.slopePct);
+    FL("tolerance", &c.grade.tolerance);
     I("refPoint", &c.grade.refPoint);
 
     // 3D
     I("mode", &t.mode);
     B("allowFloat", &t.allowFloat);
     I("heightRef", &t.heightRef);
-    F("antFwd", &t.antFwd);
-    F("antLeft", &t.antLeft);
-    F("antUp", &t.antUp);
-    F("elevTrim", &t.elevTrim);
-    F("azDeg", &t.azDeg);
-    F("crossPct", &t.crossPct);
+    FL("antFwd", &t.antFwd);
+    FL("antLeft", &t.antLeft);
+    FL("antUp", &t.antUp);
+    FL("elevTrim", &t.elevTrim);
+    FL("azDeg", &t.azDeg);
+    FL("crossPct", &t.crossPct);
     B("gnssEnabled", &c.gnss.enabled);
     B("gnssAutoCfg", &c.gnss.autoConfig);
 

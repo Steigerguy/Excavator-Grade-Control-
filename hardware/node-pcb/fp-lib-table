@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "GradeNode")(type "KiCad")(uri "${KIPRJMOD}/lib/GradeNode.pretty")(options "")(descr "GradeNode custom footprints"))
+)

@@ -30,7 +30,8 @@ inline const char* roleName(uint8_t r) {
   }
 }
 
-enum SensorType : uint8_t { SENSOR_NONE = 0, SENSOR_BNO085 = 1, SENSOR_SCL3300 = 2 };
+// (SENSOR_TYPE_*: plain SENSOR_BNO085 / SENSOR_SCL3300 are build-flag macros)
+enum SensorType : uint8_t { SENSOR_TYPE_NONE = 0, SENSOR_TYPE_BNO085 = 1, SENSOR_TYPE_SCL3300 = 2 };
 
 enum PacketFlags : uint16_t {
   PF_SENSOR_OK = 1 << 0,
