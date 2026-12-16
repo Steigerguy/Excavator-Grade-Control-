@@ -109,8 +109,9 @@ static void pollCan() {
     // (decode into locals: SensorPacket is packed, so no references to its fields)
     if (msg == CAN_GRAVITY) {
       uint8_t fl, sq;
-      float up[3];
-      canDecodeGravity(d, up, fl, sq);
+      float up[3] = {0, 0, 0};
+      if (role == ROLE_SWING) canDecodeAnalog(d, up[0], fl, sq);
+      else canDecodeGravity(d, up, fl, sq);
       for (int i = 0; i < 3; i++) n.pkt.up[i] = up[i];
       noteSeq(n, sq, 256);
       n.pkt.flags = fl;
@@ -281,12 +282,6 @@ static void compute() {
 static float r4(float v) { return roundf(v * 10000.0f) / 10000.0f; }
 static float r3(float v) { return roundf(v * 1000.0f) / 1000.0f; }
 
-static void addPoint(JsonArray a, const Vec3& p) {
-  JsonArray q = a.add<JsonArray>();
-  q.add(r4(p.x));
-  q.add(r4(p.z));
-}
-
 static const char* modeName() {
   switch (activeMode) {
     case AM_3D: return "3D";
@@ -327,12 +322,13 @@ static String liveJson() {
       d["tiltOk"] = sol.tiltValid;
     }
     d["edge"] = r4(sol.edgeSlopePct);
-    JsonArray pts = d["pts"].to<JsonArray>();
-    addPoint(pts, Vec3(0, 0, 0));
-    addPoint(pts, sol.foot);
-    addPoint(pts, sol.stickPin);
-    addPoint(pts, sol.bucketPin);
-    addPoint(pts, sol.tip);
+    if (cfg.geo.swingEnabled) d["swing"] = r4(sol.swingDeg);
+    JsonArray pts = d["pts"].to<JsonArray>();  // side view in the arm plane
+    for (int i = 0; i < 5; i++) {
+      JsonArray a = pts.add<JsonArray>();
+      a.add(r4(sol.side[i][0]));
+      a.add(r4(sol.side[i][1]));
+    }
     if (activeMode == AM_3D && pose.ok) d["elev"] = r3(readout.tipElev);
     if (readout.valid) {
       d["rel"] = r4(readout.rel);
@@ -592,7 +588,7 @@ static void handleCommand(uint8_t client, JsonObjectConst m) {
   }
   if (!strcmp(cmd, "dirArm")) {
     if (!hdg.valid()) return sendMsg(client, false, "No heading yet - swing the house ~90 degrees");
-    cfg.s3.azDeg = headingToAzDeg(hdg.heading);
+    cfg.s3.azDeg = headingToAzDeg(hdg.heading + (sol.valid ? sol.armYaw : 0));  // includes boom swing
     saveConfig(cfg);
     sendConfig(-1);
     return sendMsg(client, true, "Slope direction = where the arm points now");
@@ -622,13 +618,14 @@ static void handleCommand(uint8_t client, JsonObjectConst m) {
   }
   if (!strcmp(cmd, "getConfig")) return sendConfig(client);
   if (!strcmp(cmd, "cal")) {
-    // {"cmd":"cal","what":"boom|stick|bucket|guide|cab|tilt","deg":12.3}
+    // {"cmd":"cal","what":"boom|stick|bucket|guide|cab|tilt|swing","deg":12.3}
     const char* what = m["what"] | "";
     float deg = m["deg"] | 0.0f;
     bool ok;
     if (!strcmp(what, "cab")) ok = calibrateCabLevel(cfg.geo, sensors);
     else if (!strcmp(what, "tilt")) ok = calibrateTiltZero(cfg.geo, sensors);
     else if (!strcmp(what, "guide")) ok = calibrateGuide(cfg.geo, sensors, deg);
+    else if (!strcmp(what, "swing")) ok = calibrateSwing(cfg.geo, sensors, deg);
     else ok = calibrateLink(cfg.geo, sensors, roleFromName(what), deg);
     if (ok) {
       saveConfig(cfg);

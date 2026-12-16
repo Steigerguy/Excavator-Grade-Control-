@@ -4,10 +4,14 @@
 //
 // ---------------------------------------------------------------------------
 // FRAMES
-//   World: origin = ground under the swing centre, Z up (true vertical),
-//          X = horizontal direction the arm is pointing, Y = left.
+//   World (results): origin = ground under the swing centre, Z up (true vertical),
+//          X = house forward made horizontal, Y = left (the "level house frame").
 //   Arm plane: the vertical-ish plane the boom/stick/bucket move in. If the
 //          machine sits on a side slope the plane leans by `lean` (beta).
+//          The chain is solved in the arm plane (u = horizontal along the arm),
+//          then turned into the house frame. With a swing boom the plane turns
+//          about the swing-bracket kingpin by the boom swing angle (ROLE_SWING
+//          sensor); without one, the boom is assumed straight ahead.
 //   Link frame (per sensor, after axis remap):
 //          a = along the link, pin-to-pin, pointing away from the machine
 //          b = perpendicular to a, in the arm plane, the "top" side
@@ -60,6 +64,15 @@ struct Geometry {
   Mount cabMount;               // along = machine forward, up = machine up
   Vec3 cabLevelRef{0, 1, 0};    // remapped cab "up" (a,b,c) captured on level ground (set by calibration)
 
+  // --- Boom swing (offset boom on mini excavators) ------------------------
+  // The swing bracket turns about the kingpin, a (house-)vertical axis in
+  // front of the swing centre. footFwd/footUp above are with the boom straight.
+  bool swingEnabled = false;
+  float swingPivotFwd = 0.15f;  // kingpin ahead of swing centre (house frame)
+  float swingPivotLeft = 0.0f;  // kingpin left of the house centre line
+  float swingZeroV = 2.5f;      // sensor volts with the boom straight (calibration)
+  float swingDegPerV = 72.0f;   // degrees per volt, + = boom swings LEFT (calibration / sensor data)
+
   // --- Boom / stick (pin-to-pin) ----------------------------------------
   float boomLen = 2.00f;   // boom foot pin -> boom/stick pin
   Mount boomMount;
@@ -96,7 +109,7 @@ struct Geometry {
 
 struct SensorSet {
   bool have[ROLE_COUNT] = {};
-  Vec3 up[ROLE_COUNT];        // raw sensor-frame up vectors
+  Vec3 up[ROLE_COUNT];        // raw sensor-frame up vectors (ROLE_SWING: x = volts)
 };
 
 struct Solution {
@@ -107,6 +120,8 @@ struct Solution {
   bool cabValid = false;            // cab sensor used
   Vec3 cabUp{0, 1, 0};              // level-corrected "up" in house frame (forward, up, right)
   float leanDeg = 0;                // arm plane lean
+  float swingDeg = 0;               // boom swing, + = left (0 without a swing sensor)
+  float armYaw = 0;                 // rad, arm direction vs house forward (level frame, + = left)
   float boomDeg = 0, stickDeg = 0;  // in-plane, above horizontal
   float bucketDeg = 0;              // A->tip line, in-plane, above horizontal
   float guideDeg = 0;               // guide link angle (linkage mode)
@@ -116,6 +131,7 @@ struct Solution {
 
   Vec3 foot, stickPin, bucketPin, tip, tipLeft, tipRight;  // world, metres
   float reach = 0;                  // horizontal distance swing centre -> tip
+  float side[5][2];                 // side view in the arm plane (along, up): centre, foot, stick pin, bucket pin, tip
 };
 
 // A point fixed on the house (forward, left, up from ground under the swing
@@ -133,6 +149,10 @@ bool calibrateLink(Geometry& g, const SensorSet& s, Role link, float measuredDeg
 bool calibrateGuide(Geometry& g, const SensorSet& s, float measuredDeg);
 bool calibrateCabLevel(Geometry& g, const SensorSet& s);
 bool calibrateTiltZero(Geometry& g, const SensorSet& s);
+// Boom swing: deg == 0 -> "boom is straight" (sets the zero volts);
+// otherwise the boom is swung by deg (+ = left) and the scale is set.
+bool calibrateSwing(Geometry& g, const SensorSet& s, float deg);
+float swingAngleRad(const Geometry& g, float volts);
 
 // Plane helpers (exposed for tests)
 float inPlaneAngle(const Vec3& abc);   // radians

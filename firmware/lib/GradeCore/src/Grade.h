@@ -63,8 +63,8 @@ inline GradeReadout computeGrade(const Solution& s, const GradeSettings& set, co
   r.rel = r.refH - st.benchH;
   r.target = targetAt(set, st, s.reach);
   r.delta = r.rel - r.target;
-  r.leftDelta = (s.tipLeft.z - st.benchH) - targetAt(set, st, s.tipLeft.x);
-  r.rightDelta = (s.tipRight.z - st.benchH) - targetAt(set, st, s.tipRight.x);
+  r.leftDelta = (s.tipLeft.z - st.benchH) - targetAt(set, st, hypotf(s.tipLeft.x, s.tipLeft.y));
+  r.rightDelta = (s.tipRight.z - st.benchH) - targetAt(set, st, hypotf(s.tipRight.x, s.tipRight.y));
   r.state = r.delta > set.tolerance ? 1 : (r.delta < -set.tolerance ? -1 : 0);
   r.slopeArmPct = set.slopePct;
   r.valid = true;

@@ -148,11 +148,13 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
 
   <div class="card">
     <h3>Calibration</h3>
-    <div class="help">Machine on flat level concrete. For each link, measure the height of the two points above the floor with a tape (or enter an angle from a digital level held on the pin-to-pin line), then press Calibrate. Do boom, then stick, then bucket.</div>
+    <div class="help">Machine on flat level concrete. For each link, measure the height of the two points above the floor with a tape (or enter an angle from a digital level held on the pin-to-pin line), then press Calibrate. Do boom, then stick, then bucket. Do these with the boom swing straight. Swing sensor: boom straight, press <i>zero swing</i>; then swing the boom well over, measure the angle (see README) and press <i>set swing angle</i>.</div>
     <div class="grid" id="calgrid"></div>
     <div class="row" style="margin-top:10px">
       <button id="calcab">Machine is level: set cab level</button>
       <button id="caltilt">Cutting edge is level: zero tilt</button>
+      <button id="calswz">Boom is straight: zero swing</button>
+      <button id="calsws">Boom swung: set swing angle...</button>
     </div>
     <h3 style="margin-top:16px">Accuracy check</h3>
     <div class="help">Put the bucket tip on one solid point, press Record. Re-touch the SAME point with the arm in very different poses (reached out, tucked in, bucket curled) and Record each. Spread under ~2 cm = good calibration.</div>
@@ -193,7 +195,8 @@ let bks={list:[],active:0},bkAsk=false,ws,cfg={},info={},live={},units=localStor
 const AX=[[1,'+X'],[-1,'-X'],[2,'+Y'],[-2,'-Y'],[3,'+Z'],[-3,'-Z']];
 const U={cm:{f:100,d:1,s:' cm'},in:{f:39.3701,d:1,s:' in'},ft:{f:3.28084,d:2,s:' ft'},m:{f:1,d:3,s:' m'}};
 const geoSchema=[
- ['Machine',[['footFwd','Boom foot pin ahead of swing centre','len'],['footUp','Boom foot pin above track bottom','len'],['cabEnabled','Cab sensor fitted','bool'],['cab.along','Cab sensor axis pointing forward','axis'],['cab.up','Cab sensor axis pointing up','axis']]],
+ ['Machine',[['footFwd','Boom foot pin ahead of swing centre (boom straight)','len'],['footUp','Boom foot pin above track bottom','len'],['cabEnabled','Cab sensor fitted','bool'],['cab.along','Cab sensor axis pointing forward','axis'],['cab.up','Cab sensor axis pointing up','axis']]],
+ ['Boom swing (offset boom)',[['swingEnabled','Boom swing angle sensor fitted','bool'],['swingPivotFwd','Swing kingpin ahead of swing centre','len'],['swingPivotLeft','Swing kingpin left of centre line (- = right)','len'],['swingZeroV','Sensor volts with boom straight (set by calibration)','num'],['swingDegPerV','Degrees per volt, + = boom swings left (set by calibration)','num']]],
  ['Boom',[['boomLen','Boom foot pin to stick pin','len'],['boom.along','Sensor axis along boom','axis'],['boom.up','Sensor axis to top of boom','axis'],['boom.offset','Boom trim (deg, set by calibration)','num']]],
  ['Stick',[['stickLen','Stick pin to bucket pin','len'],['stick.along','Sensor axis along stick','axis'],['stick.up','Sensor axis to cylinder side of stick','axis'],['stick.offset','Stick trim (deg)','num']]],
  ['Bucket (saved with the selected bucket, except sensor location)',[['bucketMode','Bucket sensor location','mode'],['bucketTipLen','Bucket pin to cutting edge centre','len'],['bucketWidth','Cutting edge width','len'],['bucket.along','Sensor axis along bucket (pin to tip) / along guide link','axis'],['bucket.up','Sensor axis "up" side','axis'],['bucket.offset','Sensor trim (deg)','num']]],
@@ -305,6 +308,9 @@ $('b3b').onclick=()=>send({cmd:'ptB'});
 $('b3hdg').onclick=()=>send({cmd:'resetHeading'});
 $('calcab').onclick=()=>send({cmd:'cal',what:'cab'});
 $('caltilt').onclick=()=>send({cmd:'cal',what:'tilt'});
+$('calswz').onclick=()=>send({cmd:'cal',what:'swing',deg:0});
+$('calsws').onclick=()=>{const v=prompt('Boom swing angle now, degrees (+ = left, - = right). Swing well over to one side first (40-60 degrees):');
+  const d=parseFloat(v);if(v!==null&&!isNaN(d))send({cmd:'cal',what:'swing',deg:d})};
 $('chkrec').onclick=()=>{if(!live.ok)return toast('No solution',false);chk.push(live.h);showChk()};
 $('chkclr').onclick=()=>{chk=[];showChk()};
 function showChk(){if(!chk.length){$('chkout').textContent='';return}
@@ -395,7 +401,7 @@ function sens(){
     ['Heading',H.ok?(Math.round(H.az)+'\u00b0 '+(H.st==1?'(locked on swing centre)':'(gyro only - swing to re-lock)')):('learning: swing '+(H.arc||0)+' of 70\u00b0'+(H.gyro?'':' (no cab gyro - slower)'))],
     ['Mode',L.mode||'--']
   ].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''):'<tr><td>GNSS disabled</td></tr>';
-  if(L.ok){$('angles').textContent=`boom ${L.boom.toFixed(2)}°  stick ${L.stick.toFixed(2)}°  bucket ${L.bucket.toFixed(2)}°`+(cfg.bucketMode==1?`  guide ${L.guide.toFixed(2)}°`:'')+`  lean ${L.lean.toFixed(2)}°  pitch ${L.pitch.toFixed(2)}°  roll ${L.roll.toFixed(2)}°`+(L.tilt!==undefined?`  tilt ${L.tilt.toFixed(2)}°`:'')+`  tip height ${fmt(L.h)}`;
+  if(L.ok){$('angles').textContent=`boom ${L.boom.toFixed(2)}°  stick ${L.stick.toFixed(2)}°  bucket ${L.bucket.toFixed(2)}°`+(cfg.bucketMode==1?`  guide ${L.guide.toFixed(2)}°`:'')+`  lean ${L.lean.toFixed(2)}°  pitch ${L.pitch.toFixed(2)}°  roll ${L.roll.toFixed(2)}°`+(L.tilt!==undefined?`  tilt ${L.tilt.toFixed(2)}°`:'')+(L.swing!==undefined?`  swing ${L.swing.toFixed(1)}°`:'')+`  tip height ${fmt(L.h)}`;
     ['boom','stick','bucket','guide'].forEach(k=>{const e=$('cnow_'+k);if(e)e.textContent='now: '+(L[k]!==undefined?L[k].toFixed(2)+'°':'--')});}
   else $('angles').textContent=L.err||'';
 }

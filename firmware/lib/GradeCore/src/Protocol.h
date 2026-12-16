@@ -16,7 +16,8 @@ enum Role : uint8_t {
   ROLE_STICK = 3,
   ROLE_BUCKET = 4,  // on bucket/coupler (direct mode) OR on guide link (linkage mode)
   ROLE_TILT = 5,    // on the tilting (wrist) part of a tilt bucket / tilt coupler
-  ROLE_COUNT = 6
+  ROLE_SWING = 6,   // boom swing angle sensor (analog, on the swing-bracket kingpin)
+  ROLE_COUNT = 7
 };
 
 inline const char* roleName(uint8_t r) {
@@ -26,12 +27,13 @@ inline const char* roleName(uint8_t r) {
     case ROLE_STICK: return "stick";
     case ROLE_BUCKET: return "bucket";
     case ROLE_TILT: return "tilt";
+    case ROLE_SWING: return "swing";
     default: return "none";
   }
 }
 
 // (SENSOR_TYPE_*: plain SENSOR_BNO085 / SENSOR_SCL3300 are build-flag macros)
-enum SensorType : uint8_t { SENSOR_TYPE_NONE = 0, SENSOR_TYPE_BNO085 = 1, SENSOR_TYPE_SCL3300 = 2 };
+enum SensorType : uint8_t { SENSOR_TYPE_NONE = 0, SENSOR_TYPE_BNO085 = 1, SENSOR_TYPE_SCL3300 = 2, SENSOR_TYPE_ANALOG = 3 };
 
 enum PacketFlags : uint16_t {
   PF_SENSOR_OK = 1 << 0,
@@ -53,6 +55,7 @@ struct SensorPacket {
   uint16_t flags;
   uint32_t seq;
   float up[3];         // filtered specific force, normalised; points UP at rest (sensor frame)
+                       // ROLE_SWING: up[0] = sensor output in volts, up[1] = up[2] = 0
   float gyro[3];       // rad/s, sensor frame (0 if no gyro)
   float tempC;
   float batteryV;      // 0 if not measured
@@ -86,12 +89,13 @@ inline bool packetValid(const SensorPacket& p) {
 //   id = 0x300 + role*8 + msg
 //   CAN_GRAVITY: int16 up[3] (1.0 = 32000), uint8 flags, uint8 seq      25 Hz
 //   CAN_GYRO:    int16 gyro[3] (0.001 rad/s), uint16 reserved           25 Hz (if the sensor has a gyro)
+//                (ROLE_SWING: int16 sensor volts (1 mV), 4 bytes 0, uint8 flags, uint8 seq)
 //   CAN_STATUS:  int16 temp (0.1 C), uint16 battery (mV), uint8 sensorType,
 //                uint8 firmware version, uint16 error count                1 Hz
 // ---------------------------------------------------------------------------
 constexpr uint32_t kCanBaseId = 0x300;
 constexpr uint32_t kCanBitrate = 250000;
-constexpr uint8_t kFirmwareVersion = 2;
+constexpr uint8_t kFirmwareVersion = 3;
 enum CanMsg : uint8_t { CAN_GRAVITY = 0, CAN_GYRO = 1, CAN_STATUS = 2 };
 
 inline uint32_t canId(uint8_t role, uint8_t msg) { return kCanBaseId + ((uint32_t)role << 3) + msg; }
@@ -125,6 +129,18 @@ inline void canEncodeGravity(const float up[3], uint8_t flags, uint8_t seq, uint
 }
 inline void canDecodeGravity(const uint8_t d[8], float up[3], uint8_t& flags, uint8_t& seq) {
   for (int i = 0; i < 3; i++) up[i] = getI16(d + 2 * i) / 32000.0f;
+  flags = d[6];
+  seq = d[7];
+}
+// Analog angle sensor (ROLE_SWING), volts at the sensor output.
+inline void canEncodeAnalog(float volts, uint8_t flags, uint8_t seq, uint8_t out[8]) {
+  putI16(out, roundToInt(volts * 1000.0f));
+  out[2] = out[3] = out[4] = out[5] = 0;
+  out[6] = flags;
+  out[7] = seq;
+}
+inline void canDecodeAnalog(const uint8_t d[8], float& volts, uint8_t& flags, uint8_t& seq) {
+  volts = getI16(d) / 1000.0f;
   flags = d[6];
   seq = d[7];
 }

@@ -85,7 +85,6 @@ Solution solve(const Geometry& g, const SensorSet& s, float prevTiltDeg) {
   Solution out;
 
   // ---- Upper structure -> boom foot pin height ---------------------------
-  float footH = g.footUp;
   if (g.cabEnabled) {
     if (!s.have[ROLE_CAB]) { out.error = "cab sensor missing"; return out; }
     Vec3 u;
@@ -100,9 +99,28 @@ Solution solve(const Geometry& g, const SensorSet& s, float prevTiltDeg) {
     out.cabUp = u;
     out.pitchDeg = asinf(clampf(u.x, -1, 1)) * kRad;  // + = nose up
     out.rollDeg = asinf(clampf(u.z, -1, 1)) * kRad;   // + = right side up
-    footH = g.footFwd * u.x + g.footUp * u.y;
   }
-  out.foot = Vec3(g.footFwd, 0, footH);
+
+  // ---- Boom swing: where the arm plane sits in the level house frame -------
+  float phi = 0;
+  if (g.swingEnabled) {
+    if (!s.have[ROLE_SWING]) { out.error = "boom swing sensor missing"; return out; }
+    phi = swingAngleRad(g, s.up[ROLE_SWING].x);
+  }
+  out.swingDeg = phi * kRad;
+  const Vec3 upH = out.cabUp;  // (0,1,0) without a cab sensor
+  float cphi = cosf(phi), sphi = sinf(phi);
+  float kx = g.swingPivotFwd, ky = g.swingPivotLeft;
+  // boom foot pin turns about the kingpin (house frame, forward/left)
+  float fx = kx + cphi * (g.footFwd - kx) + sphi * ky;
+  float fy = ky + sphi * (g.footFwd - kx) - cphi * ky;
+  out.foot = bodyToLevel(upH, fx, fy, g.footUp);
+  // pin axis (points right when the boom is straight) -> horizontal arm direction
+  Vec3 pinR = bodyToLevel(upH, sphi, -cphi, 0);
+  float psi = atan2f(pinR.x, -pinR.y);
+  out.armYaw = psi;
+  const float cpsi = cosf(psi), spsi = sinf(psi);
+  auto toHouse = [&](const Vec3& v) { return Vec3(cpsi * v.x - spsi * v.y, spsi * v.x + cpsi * v.y, v.z); };
 
   // ---- Boom / stick -------------------------------------------------------
   float aBoom, aStick;
@@ -132,13 +150,15 @@ Solution solve(const Geometry& g, const SensorSet& s, float prevTiltDeg) {
   const Vec3 cR(0, -cosf(beta), sinf(beta));        // pin axis, machine right
   auto planeDir = [&](float a) { return X * cosf(a) + q * sinf(a); };
 
-  out.stickPin = out.foot + planeDir(aBoom) * g.boomLen;
-  out.bucketPin = out.stickPin + planeDir(aStick) * g.stickLen;
-  Vec3 tip0 = out.bucketPin + planeDir(aTip) * g.bucketTipLen;
+  // Chain in the arm plane, origin at the boom foot pin.
+  const Vec3 foot(0, 0, 0);
+  Vec3 stickPin = foot + planeDir(aBoom) * g.boomLen;
+  Vec3 bucketPin = stickPin + planeDir(aStick) * g.stickLen;
+  Vec3 tip0 = bucketPin + planeDir(aTip) * g.bucketTipLen;
   Vec3 edge = cR;  // cutting edge direction (left -> right)
 
   // ---- Tilt / wrist ---------------------------------------------------------
-  out.tip = tip0;
+  Vec3 tip = tip0;
   if (g.tiltEnabled) {
     if (!s.have[ROLE_TILT]) { out.error = "tilt sensor missing"; return out; }
     Vec3 m;
@@ -158,16 +178,31 @@ Solution solve(const Geometry& g, const SensorSet& s, float prevTiltDeg) {
     }
     out.tiltDeg = tilt * kRad;
     edge = cR * cosf(tilt) - qt * sinf(tilt);
-    Vec3 pivot = out.bucketPin + t * g.tiltPivotAlong + qt * g.tiltPivotPerp;
-    out.tip = pivot + rotateAbout(tip0 - pivot, t, tilt);
+    Vec3 pivot = bucketPin + t * g.tiltPivotAlong + qt * g.tiltPivotPerp;
+    tip = pivot + rotateAbout(tip0 - pivot, t, tilt);
   }
 
+  // Side view (arm plane, from the swing centre) for the tablet drawing.
+  float footAlong = out.foot.x * cpsi + out.foot.y * spsi;
+  const Vec3* sv[4] = {&foot, &stickPin, &bucketPin, &tip};
+  out.side[0][0] = 0;
+  out.side[0][1] = 0;
+  for (int i = 0; i < 4; i++) {
+    out.side[i + 1][0] = footAlong + sv[i]->x;
+    out.side[i + 1][1] = out.foot.z + sv[i]->z;
+  }
+
+  // Arm plane -> level house frame.
+  out.stickPin = out.foot + toHouse(stickPin);
+  out.bucketPin = out.foot + toHouse(bucketPin);
+  out.tip = out.foot + toHouse(tip);
+  edge = toHouse(edge);
   Vec3 half = edge * (g.bucketWidth * 0.5f);
   out.tipRight = out.tip + half;
   out.tipLeft = out.tip - half;
   float horiz = hypotf(edge.x, edge.y);
   out.edgeSlopePct = horiz > 1e-6f ? -edge.z / horiz * 100.0f : 0;
-  out.reach = out.tip.x;
+  out.reach = hypotf(out.tip.x, out.tip.y);
   out.valid = true;
   return out;
 }
@@ -218,6 +253,23 @@ bool calibrateCabLevel(Geometry& g, const SensorSet& s) {
   Vec3 u;
   if (!remap(s.up[ROLE_CAB], g.cabMount, u)) return false;
   g.cabLevelRef = u;
+  return true;
+}
+
+float swingAngleRad(const Geometry& g, float volts) {
+  return wrapPi((volts - g.swingZeroV) * g.swingDegPerV * kDeg);
+}
+
+bool calibrateSwing(Geometry& g, const SensorSet& s, float deg) {
+  if (!s.have[ROLE_SWING]) return false;
+  float v = s.up[ROLE_SWING].x;
+  if (deg == 0) {
+    g.swingZeroV = v;
+    return true;
+  }
+  float dv = v - g.swingZeroV;
+  if (fabsf(dv) < 0.02f || fabsf(deg) < 5) return false;  // not swung far enough to tell
+  g.swingDegPerV = deg / dv;
   return true;
 }
 

@@ -1,7 +1,7 @@
 Comment,Designator,Footprint,Qty,MPN / notes,LCSC,Fit
 2.2uF 50V,C1,C_1206_3216Metric,1,X7R 1206 50V,verify,yes
 100nF 50V,C2,C_0603_1608Metric,1,X7R 0603 50V,verify,yes
-100nF,"C3,C7,C9,C10,C11,C12,C13",C_0603_1608Metric,7,X7R 0603 25V; X7R 0603; X7R 0603 (VDD); X7R 0603 (DVIO); X7R 0603 (A_EXTC); X7R 0603 (D_EXTC),verify,yes
+100nF,"C3,C7,C9,C10,C11,C12,C13,C15",C_0603_1608Metric,8,X7R 0603 25V; X7R 0603; X7R 0603 (VDD); X7R 0603 (DVIO); X7R 0603 (A_EXTC); X7R 0603 (D_EXTC); X7R 0603 (ADC filter),verify,yes
 22uF 10V,"C4,C5",C_0805_2012Metric,2,X5R 0805 10V,verify,yes
 10uF,C6,C_0805_2012Metric,1,X5R 0805 10V,verify,yes
 1uF,C8,C_0603_1608Metric,1,X7R 0603 (EN power-up delay),verify,yes
@@ -13,13 +13,15 @@ NUP2105L,D5,SOT-23,1,NUP2105LT1G (CAN ESD),verify,yes
 PTC 350mA,F1,Fuse_1206_3216Metric,1,PTC 1206 0.35A hold >=30V (e.g. Littelfuse 1206L035),verify,yes
 12V/GND/CANH/CANL,J1,PinHeader_2x04_P2.54mm_Vertical,1,solder wires direct (or 2x4 2.54 header),,no - hand/none
 PROG,J2,PinHeader_1x08_P1.27mm_Vertical,1,"pads only, no header fitted - pogo / solder a USB lead",,no - hand/none
+SWING 12V/3V3/SIG/GND,J3,PinHeader_1x04_P2.54mm_Vertical,1,boom swing angle sensor: solder wires direct (boom node only),,no - hand/none
 TERM,JP1,SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm,1,bridge on the LAST node only,,no - hand/none
 22uH,L1,L_Sunlord_SWPA4020S,1,Sunlord SWPA4020S220MT (>=0.8A sat),verify,yes
 100k 1%,R1,R_0603_1608Metric,1,0603 1%,verify,yes
 30.1k 1%,R2,R_0603_1608Metric,1,0603 1%  (Vout = 0.765*(1+R1/R2) = 3.31 V),verify,yes
 10k,"R3,R4,R5,R6,R9,R10",R_0603_1608Metric,6,0603; 0603 (GPIO8 must be high at boot); 0603 (GPIO2 must be high at boot); 0603 (keeps gyro CS idle),verify,yes
-1k,R7,R_0603_1608Metric,1,0603,verify,yes
+1k,R7,R_0603_1608Metric,1,0603 (LED on GPIO21 / U0TX),verify,yes
 120R,R8,R_0805_2012Metric,1,0805 1%,verify,yes
+10k 1%,"R11,R12",R_0603_1608Metric,2,0603 1%,verify,yes
 LMR16006XDDCR,U1,TSOT-23-6,1,LMR16006XDDCR (X = 0.7 MHz),verify,yes
 ESP32-C3-MINI-1-N4,U2,ESP32-C3-MINI-1,1,ESP32-C3-MINI-1-N4,C2838502,yes
 SN65HVD230DR,U3,SOIC-8_3.9x4.9mm_P1.27mm,1,SN65HVD230DR,C12084,yes

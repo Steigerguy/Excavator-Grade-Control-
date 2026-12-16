@@ -19,6 +19,8 @@
 //                     with it set the node finds the controller's WiFi channel itself
 //   net <0-255>       machine id for radio (must match the controller)
 //   tau <seconds>     filter time constant when still (default 0.20)
+//   swing on|off      read the boom swing angle sensor on the ANGLE input and send
+//                     it as the "swing" role (boom node, GradeNode rev B)
 //   stream            toggle live printout
 #include <Arduino.h>
 #include <WiFi.h>
@@ -39,6 +41,12 @@ using namespace grade;
 #endif
 #ifndef BATTERY_DIVIDER
 #define BATTERY_DIVIDER 2.0f    // Vbat = Vadc * divider
+#endif
+#ifndef SWING_ADC_PIN
+#define SWING_ADC_PIN -1        // analog angle sensor input (GradeNode rev B: GPIO3)
+#endif
+#ifndef SWING_DIVIDER
+#define SWING_DIVIDER 2.0f      // sensor volts = pin volts * divider (rev B: 10k/10k)
 #endif
 #ifndef SEND_HZ
 #define SEND_HZ 25
@@ -74,8 +82,33 @@ static volatile bool radioAcked = false;
 
 static const char* kRoleKeys[kMaxSlots] = {"role", "role2", "role3"};
 
+// ---- Boom swing angle sensor (analog) ----------------------------------------
+// Sent as its own role so it can live on any node (normally the boom node: the
+// swing kingpin is right under the boom foot).
+struct Swing {
+  bool on = false, ok = false;
+  float volts = 0;
+  uint8_t seq = 0;
+  uint32_t radioSeq = 0, lastStatusMs = 0;
+  uint16_t errors = 0;
+} swing;
+
+static void readSwing() {
+#if SWING_ADC_PIN >= 0
+  uint32_t mv = 0;
+  for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(SWING_ADC_PIN);
+  float v = mv / 16.0f * 0.001f * SWING_DIVIDER;
+  // Unplugged reads 0 V (divider pull-down); a dead short to the supply reads full scale.
+  bool ok = v > 0.08f && v < 3.25f * SWING_DIVIDER;
+  if (!ok && swing.ok) swing.errors++;
+  if (ok) swing.volts = swing.ok ? swing.volts + 0.5f * (v - swing.volts) : v;  // light smoothing
+  else swing.volts = v;
+  swing.ok = ok;
+#endif
+}
+
 static uint8_t parseRole(const String& s) {
-  for (uint8_t r = ROLE_CAB; r < ROLE_COUNT; r++)
+  for (uint8_t r = ROLE_CAB; r < ROLE_SWING; r++)  // swing is not a tilt-sensor role ("swing on")
     if (s.equalsIgnoreCase(roleName(r))) return r;
   return ROLE_NONE;
 }
@@ -161,6 +194,7 @@ static void printStatus() {
                   roleName(s.role), s.sensor ? s.sensor->name() : "-", s.ok ? "OK" : "NOT FOUND", s.filt[0],
                   s.filt[1], s.filt[2], g, s.still, s.raw.tempC);
   }
+  if (swing.on) Serial.printf("  swing sensor %s  %.3f V\n", swing.ok ? "OK" : "NOT CONNECTED", swing.volts);
   Serial.println("(board lying flat, chip side up, should read z about +1)");
 }
 
@@ -199,6 +233,13 @@ static void handleSerial() {
     } else if (cmd == "tau") {
       float t = arg.toFloat();
       if (t > 0.01f && t < 5) { tauStill = t; prefs.putFloat("tau", t); }
+    } else if (cmd == "swing") {
+#if SWING_ADC_PIN >= 0
+      if (arg == "on" || arg == "off") { prefs.putBool("swing", arg == "on"); restart = true; }
+      else Serial.println("swing on | off");
+#else
+      Serial.println("this board has no angle input (SWING_ADC_PIN)");
+#endif
     } else if (cmd == "stream") {
       streaming = !streaming;
     } else {
@@ -218,6 +259,10 @@ void setup() {
   netId = prefs.getUChar("net", 1);
   channel = prefs.getUChar("chan", 6);
   tauStill = prefs.getFloat("tau", 0.20f);
+#if SWING_ADC_PIN >= 0
+  swing.on = prefs.getBool("swing", false);
+  if (swing.on) analogSetPinAttenuation(SWING_ADC_PIN, ADC_11db);
+#endif
   haveCtrl = prefs.getBytesLength("ctrl") == 6 && prefs.getBytes("ctrl", ctrlMac, 6) == 6;
 
   numSlots = 0;
@@ -308,6 +353,34 @@ static void sendSlot(Slot& s, float batt) {
   s.seq++;
 }
 
+static void sendSwing() {
+  uint16_t flags = swing.ok ? PF_SENSOR_OK : PF_SENSOR_FAULT;
+  if (linkMode & LINK_CAN) {
+    uint8_t d[8];
+    canEncodeAnalog(swing.volts, (uint8_t)flags, swing.seq, d);
+    if (!can.send(canId(ROLE_SWING, CAN_GRAVITY), d, 8)) swing.errors++;
+    uint32_t ms = millis();
+    if (ms - swing.lastStatusMs >= 1000) {
+      swing.lastStatusMs = ms;
+      canEncodeStatus(NAN, 0, SENSOR_TYPE_ANALOG, swing.errors, d);
+      can.send(canId(ROLE_SWING, CAN_STATUS), d, 8);
+    }
+  }
+  if (linkMode & LINK_RADIO) {
+    SensorPacket p = {};
+    p.netId = netId;
+    p.role = ROLE_SWING;
+    p.sensorType = SENSOR_TYPE_ANALOG;
+    p.flags = flags;
+    p.seq = swing.radioSeq++;
+    p.up[0] = swing.volts;
+    p.tempC = NAN;
+    sealPacket(p);
+    radioSend(p);
+  }
+  swing.seq++;
+}
+
 void loop() {
   handleSerial();
   can.service();
@@ -327,6 +400,11 @@ void loop() {
       Slot& s = slots[i];
       if (s.role == ROLE_NONE || !s.have) continue;  // faulted slots still send (flagged) so the tablet shows it
       sendSlot(s, batt);
+      sent = true;
+    }
+    if (swing.on) {
+      readSwing();
+      sendSwing();
       sent = true;
     }
     if (sent) digitalWrite(LED_PIN, (++sendCount & 0x0F) == 0);  // short blink ~1.5 Hz = sending

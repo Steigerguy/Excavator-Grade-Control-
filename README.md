@@ -25,6 +25,7 @@ cut/fill on a tablet.
 | **2D HOLD** | If RTK drops out (trees, buildings, cell signal), it keeps the current grade in 2D so you can keep digging. Don't track until the fix is back. |
 | **2D** (indoors / no GNSS) | Benchmark, depth, slope along the arm, bench transfer. |
 | **Tilt / wrist bucket** | Left/right corner cut/fill, tilt angle, cutting-edge cross slope. |
+| **Boom swing (offset boom)** | An angle sensor on the swing-bracket kingpin, wired to the boom node. The arm is turned about the kingpin, so the tip lands in the right place sideways (3D slopes, lines, "slope direction = arm now"). Without it, flat grade is still right. |
 | **Bucket profiles** | Save each bucket (digging, ditching, tilt) with its own sizes and tilt settings and pick it from the tablet. Plug in the tilt bucket and its profile is selected automatically. Unplug it and the controller goes back to the last plain bucket and asks which one is on. |
 | **Linkage bucket sensor** | The sensor lives on the guide link (better protected). The bucket angle comes from solving the four-bar linkage, so swapping buckets only means changing the bucket dimensions. |
 | **Tablet** | Big cut/fill, light bar, tones like a laser receiver, side view, status chips (mode, RTK, NTRIP, heading). |
@@ -89,6 +90,7 @@ All pins can be changed with build flags (`CAN_TX_PIN`, `GNSS_RX_PIN`, `SCL_CS2`
 | stick box (ESP32) | Side of the stick, upper half | Holds the stick sensor plus the connectors for the remote sensors |
 | guide-link sensor | On the guide link (pinned to the stick), behind a 6–10 mm steel guard | Just an SCL3300 board in a tiny potted box |
 | tilt sensor | On the **tilting** part (tilt coupler or tilt bucket) | Needs a plug if it's on a bucket you swap |
+| boom swing sensor | On the swing-bracket **kingpin**, shaft on the pin axis (or driven by a short arm and link) | Rotary angle sensor, 0–5 V out, 12 V or 3.3 V supply. Wire it to J3 on the boom board. Set it up so the boom-straight reading is mid-range. |
 
 Every sensor reads its angle against gravity, so it only has to be **bolted flat**. It doesn't have to sit on the pin or line up exactly;
 calibration takes out the angle error. Pick the board axes on the tablet (Setup → Machine geometry): "axis along" points along the link away
@@ -107,7 +109,8 @@ Install [PlatformIO](https://platformio.org/) (the VS Code extension or the CLI)
 ```bash
 cd firmware
 pio run -e controller -t upload           # or controller_local_bno085 (cab IMU on the controller board)
-pio run -e node_c3 -t upload              # GradeNode PCB (one per link), over its USB pads
+pio run -e node_c3 -t upload              # GradeNode PCB rev B (one per link), over its USB pads
+                                           #   (first rev A boards: -e node_c3_revA)
 pio run -e node_scl3300 -t upload         # hand-wired ESP32 node (node_bno085 for BNO085 nodes)
 pio device monitor                         # then set roles, e.g. on the stick box:
                                            #   role stick
@@ -117,7 +120,7 @@ pio test -e native                         # unit tests for the math on your PC
 ```
 
 Node serial commands (115200 baud): `show`, `role`/`role2`/`role3 <cab|boom|stick|bucket|tilt|none>`, `link <can|radio|both>`,
-`ctrl <mac>`, `net <id>`, `tau <s>`, `stream`. With the board lying flat, chip side up, `show` should read z ≈ +1.
+`ctrl <mac>`, `net <id>`, `tau <s>`, `swing <on|off>` (boom board with the swing sensor on J3), `stream`. With the board lying flat, chip side up, `show` should read z ≈ +1.
 
 **Optional wireless node:** `link radio` sends over ESP-NOW instead of CAN, for example for a bucket you don't want to wire.
 Then type `ctrl <MAC>`, using the controller's MAC from Setup → Network. The node will find the controller's WiFi channel by itself;
@@ -140,10 +143,18 @@ Park on **flat, level concrete**.
 2. **Cab level:** *Machine is level: set cab level*.
 3. **Boom → stick → bucket (→ guide link):** enter the height of both points above the floor (or a digital-level angle) and press *Calibrate*.
 4. **Tilt zero:** put a level on the cutting edge, tilt it to 0, and press *Cutting edge is level: zero tilt*.
-5. **Accuracy check:** touch one solid point in very different arm poses and press *Record* each time. A spread under about 2 cm is good.
-6. **3D elevation:** with RTK fixed, put the tip on a point of known elevation and press *Tip on known elevation...*.
+5. **Boom swing** (if fitted): under Machine geometry → Boom swing, turn the sensor on and enter where the kingpin is
+   (forward of the swing centre, and left of the centre line if it's off-centre). Do the boom/stick/bucket calibration above
+   with the boom swing straight. Then:
+   - Boom straight: *Boom is straight: zero swing*.
+   - Swing the boom well over (40–60°) and work out the angle: with the arm stretched out, mark the ground under the bucket pin
+     with the boom straight and again with it swung. Measure the distance between the two marks (`d`) and from the kingpin to a mark (`r`).
+     Angle = 2·asin(d / 2r). Press *Boom swung: set swing angle...* and enter it (+ = swung left).
+   - Check: the live angles on Setup show `swing`; it should read 0 straight and go up when the boom swings left.
+6. **Accuracy check:** touch one solid point in very different arm poses and press *Record* each time. A spread under about 2 cm is good.
+7. **3D elevation:** with RTK fixed, put the tip on a point of known elevation and press *Tip on known elevation...*.
    That takes out the antenna height error and any datum offset between your base and the site.
-7. **Heading:** swing the house about 90° once. The top bar goes from `HDG swing 40/70°` to `HDG 87°`.
+8. **Heading:** swing the house about 90° once. The top bar goes from `HDG swing 40/70°` to `HDG 87°`.
 
 ## Daily use
 
@@ -199,8 +210,10 @@ Top-bar chips: mode (`3D`, `2D`, `2D HOLD`), the selected bucket (tap it to chan
   after about 70° of swing to within about 0.3° and stays inside 1° while digging.
 - **Heading accuracy needed:** a 1° heading error at 4 m reach puts the bucket about 7 cm off sideways. On flat grade that has **no effect on
   height**; on a 2% slope it's about 1.4 mm.
-- **Boom swing (offset boom):** not measured. The arm is assumed to point straight ahead of the house, so horizontal position is off by the
-  swing offset. Height isn't affected.
+- **Boom swing (offset boom):** the arm chain is solved in its own plane, then turned about the kingpin (a vertical axis in the
+  house frame) by the swing sensor's angle, with house pitch and roll included. The 2D "reach" is the horizontal distance from the
+  swing centre to the tip, and "slope direction = arm now" uses where the arm points, not where the house points.
+  On flat grade the swing has almost no effect on height (a few mm through machine roll), so the sensor is optional there.
 
 All of this lives in `firmware/lib/GradeCore`: pure C++ with unit tests (`pio test -e native`).
 

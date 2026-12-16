@@ -23,12 +23,12 @@ PRJ = os.path.normpath(os.path.join(HERE, ".."))
 BOARD = os.path.join(PRJ, "GradeNode.kicad_pcb")
 KIFP = "/usr/share/kicad/footprints"
 OX, OY = 100.0, 100.0          # board origin (top-left corner) in KiCad mm
-W, H = 45.0, 28.0              # board size
+W, H = 45.0, 31.0              # board size (rev B: +3 mm for the swing input)
 
 # (x, y, rotation_deg) relative to the board's top-left corner. y grows down.
 PLACE = {
     # connector + mounting
-    "J1": (2.0, 9.0, 0), "H1": (2.6, 2.6, 0), "H2": (2.6, 25.4, 0), "H3": (42.4, 25.4, 0),
+    "J1": (2.0, 9.0, 0), "H1": (2.6, 2.6, 0), "H2": (2.6, 28.4, 0), "H3": (42.4, 28.4, 0),
     # input protection + buck (top-left)
     "F1": (8.0, 2.2, 0), "D2": (13.2, 2.2, 180), "D1": (8.6, 5.4, 0), "C1": (14.8, 5.9, 0),
     "C2": (16.6, 2.9, 90), "U1": (19.8, 3.6, 180), "C3": (19.8, 0.95, 0), "D3": (19.8, 7.1, 0),
@@ -47,13 +47,16 @@ PLACE = {
     "U4": (17.0, 21.0, 0), "C10": (22.8, 23.6, 90), "C11": (17.4, 15.4, 0), "C12": (14.2, 26.6, 0),
     "C13": (14.0, 15.4, 0), "R9": (22.8, 20.0, 90),
     "U5": (27.4, 21.0, 0), "C14": (27.8, 18.1, 0), "R10": (30.6, 21.0, 90),
+    # boom swing sensor input (bottom strip)
+    "J3": (12.4, 29.3, 90), "R11": (23.4, 29.4, 0), "R12": (25.0, 27.6, 0), "C15": (26.4, 29.4, 0),
 }
 
 TEXTS = [  # (text, x, y, size, layer, rotation)
     ("+12V", 7.7, 9.0, 0.8, "F.SilkS", 0), ("GND", 7.7, 11.54, 0.8, "F.SilkS", 0),
     ("CANH", 7.9, 14.08, 0.8, "F.SilkS", 0), ("CANL", 7.9, 16.62, 0.8, "F.SilkS", 0),
-    ("TERM", 7.2, 24.4, 0.8, "F.SilkS", 0), ("USB/PROG", 34.05, 23.6, 0.8, "F.SilkS", 0),
-    ("GradeNode rev A  9-36V", 13.5, 4.0, 1.0, "B.SilkS", 0),
+    ("TERM", 7.2, 24.4, 0.8, "F.SilkS", 0), ("SWING", 8.4, 29.3, 0.8, "F.SilkS", 0), ("USB/PROG", 34.05, 23.6, 0.8, "F.SilkS", 0),
+    ("GradeNode rev B  9-36V", 13.5, 4.0, 1.0, "B.SilkS", 0),
+    ("SWING 1 12V 2 3V3 3 SIG 4 GND", 15.5, 18.8, 0.8, "B.SilkS", 0),
     ("PROG 1 3V3  2 GND  3 D-  4 D+", 13.5, 5.8, 0.8, "B.SilkS", 0),
     ("5 EN  6 BOOT  7 TX  8 RX", 13.5, 7.2, 0.8, "B.SilkS", 0),
     ("JP1 TERM: bridge on", 13.5, 8.8, 0.8, "B.SilkS", 0),

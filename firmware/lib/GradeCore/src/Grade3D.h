@@ -46,6 +46,7 @@ struct Pose3D {
   float centerE = 0, centerN = 0;  // swing centre
   float antHx = 0, antHy = 0;      // antenna offset from swing centre, level house frame
   float heading = 0;               // house forward, math rad
+  float reachDir = 0;              // swing centre -> tip, math rad (the 2D "reach" direction)
 };
 
 inline Pose3D computePose3D(const Solution& sol, const Settings3D& s, const AntennaFix& a, bool headingOk,
@@ -58,6 +59,7 @@ inline Pose3D computePose3D(const Solution& sol, const Settings3D& s, const Ante
   p.antHy = ant.y;
   p.horizOk = headingOk;
   p.heading = heading;
+  p.reachDir = heading + (hypotf(sol.tip.x, sol.tip.y) > 0.3f ? atan2f(sol.tip.y, sol.tip.x) : sol.armYaw);
   float c = cosf(heading), sn = sinf(heading);
   auto place = [&](const Vec3& P, float& e, float& n, float& elev) {
     Vec3 d = P - ant;
@@ -118,10 +120,10 @@ inline GradeReadout computeGrade3D(const Pose3D& p, const Design3D& d, const Loc
   r.approx = !p.horizOk && (g.slopePct != 0 || s.crossPct != 0);
   if (p.horizOk) {
     float az = s.azDeg * kDeg;
-    // gradient of the design plane in E/N, dotted with the arm direction
+    // gradient of the design plane in E/N, along the reach (swing centre -> tip)
     float gE = g.slopePct / 100.0f * sinf(az) + s.crossPct / 100.0f * cosf(az);
     float gN = g.slopePct / 100.0f * cosf(az) - s.crossPct / 100.0f * sinf(az);
-    r.slopeArmPct = (gE * cosf(p.heading) + gN * sinf(p.heading)) * 100.0f;
+    r.slopeArmPct = (gE * cosf(p.reachDir) + gN * sinf(p.reachDir)) * 100.0f;
   }
   r.valid = true;
   return r;

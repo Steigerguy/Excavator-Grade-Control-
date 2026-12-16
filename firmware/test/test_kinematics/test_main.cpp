@@ -246,6 +246,103 @@ void test_bench_and_transfer() {
   TEST_ASSERT_FLOAT_WITHIN(1e-4f, before, r.delta);
 }
 
+// Boom swing: a full 3D rigid-body model (house pitched and rolled, boom swung
+// about the kingpin, arm angles relative to the swing bracket) produces the
+// sensor readings; the solver must find the tip in the level house frame.
+struct SwingCase {
+  float pitch, roll, swing, boom, stick, bucket;  // deg; arm angles relative to the bracket
+};
+static void runSwingCase(const SwingCase& k, Geometry g) {
+  g.cabEnabled = true;
+  g.swingEnabled = true;
+  g.footFwd = 0.38f;
+  g.footUp = 0.92f;
+  g.swingPivotFwd = 0.14f;
+  g.swingPivotLeft = 0.04f;
+  g.swingZeroV = 2.41f;
+  g.swingDegPerV = -64.0f;  // sensor volts fall when the boom swings left
+  g.boomMount = {AX_NY, AX_PX, 0};
+  g.stickMount = {AX_PZ, AX_NY, 0};
+  g.bucketMount = {AX_NX, AX_NZ, 0};
+  g.cabMount = {AX_PY, AX_PZ, 0};
+
+  // House orientation (world Z up): pitch about the left axis, then roll about forward.
+  Vec3 F(1, 0, 0), L(0, 1, 0), U(0, 0, 1);
+  float p = -k.pitch * kDeg;  // rotateAbout(+Y) by + turns the nose down
+  F = rotateAbout(F, Vec3(0, 1, 0), p);
+  U = rotateAbout(U, Vec3(0, 1, 0), p);
+  L = rotateAbout(L, F, k.roll * kDeg);
+  U = rotateAbout(U, F, k.roll * kDeg);
+  Vec3 R = L * -1.0f;
+  auto body = [&](float fwd, float left, float up) { return F * fwd + L * left + U * up; };
+
+  float ph = k.swing * kDeg;
+  Vec3 d = F * cosf(ph) + L * sinf(ph);      // bracket forward
+  Vec3 pin = F * sinf(ph) - L * cosf(ph);    // pin axis, right
+  float dx = g.footFwd - g.swingPivotFwd, dy = -g.swingPivotLeft;
+  Vec3 foot = body(g.swingPivotFwd + cosf(ph) * dx - sinf(ph) * dy,
+                   g.swingPivotLeft + sinf(ph) * dx + cosf(ph) * dy, g.footUp);
+  auto linkDir = [&](float th) { return d * cosf(th * kDeg) + U * sinf(th * kDeg); };
+  Vec3 tip = foot + linkDir(k.boom) * g.boomLen + linkDir(k.stick) * g.stickLen + linkDir(k.bucket) * g.bucketTipLen;
+
+  const Vec3 Z(0, 0, 1);
+  auto sensor = [&](float th, const Mount& m) {
+    Vec3 a = linkDir(th), c = pin, b = c.cross(a);
+    return unmap(Vec3(Z.dot(a), Z.dot(b), Z.dot(c)), m);
+  };
+  SensorSet s;
+  s.have[ROLE_CAB] = s.have[ROLE_BOOM] = s.have[ROLE_STICK] = s.have[ROLE_BUCKET] = s.have[ROLE_SWING] = true;
+  s.up[ROLE_CAB] = unmap(Vec3(Z.dot(F), Z.dot(U), Z.dot(R)), g.cabMount);
+  s.up[ROLE_BOOM] = sensor(k.boom, g.boomMount);
+  s.up[ROLE_STICK] = sensor(k.stick, g.stickMount);
+  s.up[ROLE_BUCKET] = sensor(k.bucket, g.bucketMount);
+  s.up[ROLE_SWING] = Vec3(g.swingZeroV + k.swing / g.swingDegPerV, 0, 0);
+
+  Solution sol = solve(g, s);
+  TEST_ASSERT_TRUE(sol.valid);
+  // expected tip in the level house frame
+  Vec3 Fh = Vec3(F.x, F.y, 0).normalized(), Lh = Z.cross(Fh);
+  TEST_ASSERT_FLOAT_WITHIN(kTol, tip.dot(Fh), sol.tip.x);
+  TEST_ASSERT_FLOAT_WITHIN(kTol, tip.dot(Lh), sol.tip.y);
+  TEST_ASSERT_FLOAT_WITHIN(kTol, tip.z, sol.tip.z);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, k.swing, sol.swingDeg);
+  TEST_ASSERT_FLOAT_WITHIN(kTol, hypotf(tip.dot(Fh), tip.dot(Lh)), sol.reach);
+}
+
+void test_boom_swing() {
+  Geometry g;
+  const SwingCase cases[] = {
+      {0, 0, 0, 20, -60, -100},     {0, 0, 50, 20, -60, -100},   {0, 0, -45, 35, -95, -140},
+      {6, -4, 40, 10, -70, -90},    {-5, 7, -55, 40, -120, 150}, {3, 3, 70, -5, -40, -80},
+  };
+  for (const auto& k : cases) runSwingCase(k, g);
+
+  // Level, boom swung 50 deg left: the tip is far out to the left of the centre line.
+  SensorSet s;
+  g.swingEnabled = true;
+  s.have[ROLE_BOOM] = s.have[ROLE_STICK] = s.have[ROLE_BUCKET] = true;
+  s.have[ROLE_CAB] = true;
+  s.up[ROLE_CAB] = unmap(Vec3(0, 1, 0), g.cabMount);
+  s.up[ROLE_BOOM] = linkUp(0, 0, g.boomMount);
+  s.up[ROLE_STICK] = linkUp(0, 0, g.stickMount);
+  s.up[ROLE_BUCKET] = linkUp(0, 0, g.bucketMount);
+  Solution sol = solve(g, s);
+  TEST_ASSERT_FALSE(sol.valid);  // swing sensor enabled but not on the bus
+
+  // Calibration: zero with the boom straight, then the scale from a known swing.
+  s.have[ROLE_SWING] = true;
+  s.up[ROLE_SWING] = Vec3(1.73f, 0, 0);
+  TEST_ASSERT_TRUE(calibrateSwing(g, s, 0));
+  s.up[ROLE_SWING] = Vec3(2.53f, 0, 0);
+  TEST_ASSERT_TRUE(calibrateSwing(g, s, 50));
+  sol = solve(g, s);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 50, sol.swingDeg);
+  float r = g.boomLen + g.stickLen + g.bucketTipLen + (g.footFwd - g.swingPivotFwd);
+  TEST_ASSERT_FLOAT_WITHIN(kTol, g.swingPivotFwd + r * cosf(50 * kDeg), sol.tip.x);
+  TEST_ASSERT_FLOAT_WITHIN(kTol, r * sinf(50 * kDeg), sol.tip.y);
+  TEST_ASSERT_FLOAT_WITHIN(0.01f, 50, sol.armYaw * kRad);
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_level_direct);
@@ -256,5 +353,6 @@ int main(int, char**) {
   RUN_TEST(test_tilt_bucket);
   RUN_TEST(test_link_calibration);
   RUN_TEST(test_bench_and_transfer);
+  RUN_TEST(test_boom_swing);
   return UNITY_END();
 }

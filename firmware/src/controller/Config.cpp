@@ -41,6 +41,11 @@ struct Tables {
     FL("footFwd", &g.footFwd);
     FL("footUp", &g.footUp);
     B("cabEnabled", &g.cabEnabled);
+    B("swingEnabled", &g.swingEnabled);
+    FL("swingPivotFwd", &g.swingPivotFwd);
+    FL("swingPivotLeft", &g.swingPivotLeft);
+    FL("swingZeroV", &g.swingZeroV);
+    FL("swingDegPerV", &g.swingDegPerV);
     I("cab.along", &g.cabMount.along);
     I("cab.up", &g.cabMount.up);
     FL("cabRef.x", &g.cabLevelRef.x);
