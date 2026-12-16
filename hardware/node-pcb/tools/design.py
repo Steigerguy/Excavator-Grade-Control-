@@ -1,21 +1,18 @@
-"""GradeNode rev B: the netlist both the schematic and the PCB are generated from.
+"""GradeNode rev A: the netlist both the schematic and the PCB are generated from.
 
 One board fits every link (boom, stick, guide link / bucket, tilt bucket, cab):
   ESP32-C3-MINI-1 + Murata SCL3300 inclinometer + SN65HVD230 CAN transceiver
   + 9-36 V buck (LMR16006X) + reverse/over-voltage protection.
   ICM-42688-P gyro footprint is DNP (fit it on the cab board only).
-  rev B: J3 input for a boom swing angle sensor (12 V or 3.3 V supply, 0-5 V out),
-  read on GPIO3; the status LED moved from GPIO3 to GPIO21.
 
 Edit this file, then run  tools/build.sh  to regenerate everything.
 """
 
 # ---------------------------------------------------------------------------
 # ESP32-C3 pin map (keep in sync with firmware/platformio.ini env:node_c3)
-#   GPIO0  CAN_TX      GPIO1  CAN_RX     GPIO3  swing sensor (ADC1_CH3, /2 divider)
+#   GPIO0  CAN_TX      GPIO1  CAN_RX     GPIO3  status LED
 #   GPIO4  CS gyro     GPIO5  MISO       GPIO6  SCK      GPIO7  MOSI
-#   GPIO10 CS SCL3300  GPIO18/19 native USB (programming)  GPIO20 UART0 RX
-#   GPIO21 UART0 TX + status LED
+#   GPIO10 CS SCL3300  GPIO18/19 native USB (programming)  GPIO20/21 UART0
 #   GPIO2, GPIO8 strap pull-ups, GPIO9 = BOOT (pull-up, pad to GND)
 # ---------------------------------------------------------------------------
 
@@ -35,10 +32,6 @@ PARTS = [
          pins={"1": "+3V3", "2": "GND", "3": "USB_DM", "4": "USB_DP",
                "5": "EN", "6": "BOOT", "7": "U0TX", "8": "U0RX"},
          mpn="pads only, no header fitted - pogo / solder a USB lead", lcsc=""),
-    dict(ref="J3", sym="Connector_Generic:Conn_01x04", value="SWING 12V/3V3/SIG/GND",
-         fp="Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical",
-         pins={"1": "VIN", "2": "+3V3", "3": "AIN", "4": "GND"},
-         mpn="boom swing angle sensor: solder wires direct (boom node only)", lcsc=""),
 
     # ---- Input protection --------------------------------------------------
     dict(ref="F1", sym="Device:Polyfuse", value="PTC 350mA",
@@ -80,7 +73,7 @@ PARTS = [
     dict(ref="U2", sym="GradeNode:ESP32-C3-MINI-1", value="ESP32-C3-MINI-1-N4",
          fp="GradeNode:ESP32-C3-MINI-1",
          pins={"3": "+3V3", "8": "EN", "12": "CAN_TX", "13": "CAN_RX", "5": "STRAP2",
-               "6": "ANG", "18": "CS_GYR", "19": "MISO", "20": "SCK", "21": "MOSI",
+               "6": "LED", "18": "CS_GYR", "19": "MISO", "20": "SCK", "21": "MOSI",
                "22": "STRAP8", "23": "BOOT", "16": "CS_SCL", "26": "USB_DM", "27": "USB_DP",
                "30": "U0RX", "31": "U0TX",
                **{str(n): "GND" for n in [1, 2, 11, 14] + list(range(36, 54))}},
@@ -100,7 +93,7 @@ PARTS = [
     dict(ref="R6", sym="Device:R", value="10k", fp="Resistor_SMD:R_0603_1608Metric",
          pins={"1": "+3V3", "2": "STRAP2"}, mpn="0603 (GPIO2 must be high at boot)", lcsc=LCSC_VERIFY),
     dict(ref="R7", sym="Device:R", value="1k", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "U0TX", "2": "LED_A"}, mpn="0603 (LED on GPIO21 / U0TX)", lcsc=LCSC_VERIFY),
+         pins={"1": "LED", "2": "LED_A"}, mpn="0603", lcsc=LCSC_VERIFY),
     dict(ref="D4", sym="Device:LED", value="green", fp="LED_SMD:LED_0603_1608Metric",
          pins={"1": "GND", "2": "LED_A"}, mpn="0603 green LED", lcsc=LCSC_VERIFY),
 
@@ -149,16 +142,6 @@ PARTS = [
          pins={"1": "+3V3", "2": "GND"}, mpn="X7R 0603", lcsc=LCSC_VERIFY, dnp=True),
     dict(ref="R10", sym="Device:R", value="10k", fp="Resistor_SMD:R_0603_1608Metric",
          pins={"1": "+3V3", "2": "CS_GYR"}, mpn="0603 (keeps gyro CS idle)", lcsc=LCSC_VERIFY),
-
-    # ---- Boom swing sensor input (rev B) ---------------------------------------
-    # 0-5 V sensor out -> /2 -> GPIO3. 10k in series also protects the pin from a
-    # wiring fault to 12 V (< 1 mA into the clamp diode). Unplugged reads 0 V.
-    dict(ref="R11", sym="Device:R", value="10k 1%", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "AIN", "2": "ANG"}, mpn="0603 1%", lcsc=LCSC_VERIFY),
-    dict(ref="R12", sym="Device:R", value="10k 1%", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "ANG", "2": "GND"}, mpn="0603 1%", lcsc=LCSC_VERIFY),
-    dict(ref="C15", sym="Device:C", value="100nF", fp="Capacitor_SMD:C_0603_1608Metric",
-         pins={"1": "ANG", "2": "GND"}, mpn="X7R 0603 (ADC filter)", lcsc=LCSC_VERIFY),
 
     # ---- Mechanical ----------------------------------------------------------
     dict(ref="H1", sym="Mechanical:MountingHole", value="M2", fp="MountingHole:MountingHole_2.2mm_M2", pins={}, mpn="", lcsc=""),

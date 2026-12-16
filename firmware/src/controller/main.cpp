@@ -168,6 +168,49 @@ static void pollLocalSensor() {
 }
 #endif
 
+// ---- Boom swing angle sensor wired straight to the controller ----------------
+// Sensor signal (0-5 V) -> 10k -> GPIO34, 10k GPIO34 -> GND, 100 nF GPIO34 -> GND.
+// Used when "Boom swing angle sensor fitted" is on. A swing sensor on a CAN or
+// radio node (role "swing") takes priority if one is heard.
+#ifndef SWING_ADC_PIN
+#define SWING_ADC_PIN 34        // ADC1 (ADC2 can't be read while WiFi is on); -1 = none
+#endif
+#ifndef SWING_DIVIDER
+#define SWING_DIVIDER 2.0f      // sensor volts = pin volts * divider
+#endif
+static void pollLocalSwing() {
+#if SWING_ADC_PIN >= 0
+  static uint32_t lastMs = 0, seq = 0;
+  static float filt = 0;
+  static bool wasOk = false;
+  uint32_t now = millis();
+  if (!cfg.geo.swingEnabled || now - lastMs < 40) return;
+  lastMs = now;
+  portENTER_CRITICAL(&nodesMux);
+  bool remote = nodes[ROLE_SWING].link != 3 && nodes[ROLE_SWING].rxMs && now - nodes[ROLE_SWING].rxMs < 1000;
+  portEXIT_CRITICAL(&nodesMux);
+  if (remote) return;
+  uint32_t mv = 0;
+  for (int i = 0; i < 16; i++) mv += analogReadMilliVolts(SWING_ADC_PIN);
+  float v = mv / 16.0f * 0.001f * SWING_DIVIDER;
+  bool ok = v > 0.08f;  // unplugged reads 0 V through the divider
+  filt = (ok && wasOk) ? filt + 0.5f * (v - filt) : v;
+  wasOk = ok;
+  portENTER_CRITICAL(&nodesMux);
+  NodeInfo& n = nodes[ROLE_SWING];
+  n.pkt.up[0] = filt;
+  n.pkt.up[1] = n.pkt.up[2] = 0;
+  n.pkt.flags = ok ? PF_SENSOR_OK : PF_SENSOR_FAULT;
+  n.pkt.sensorType = SENSOR_TYPE_ANALOG;
+  n.pkt.tempC = NAN;
+  n.pkt.seq = seq++;
+  n.rxMs = now;
+  n.count++;
+  n.link = 3;
+  portEXIT_CRITICAL(&nodesMux);
+#endif
+}
+
 // ---- Solving ----------------------------------------------------------------
 enum ActiveMode : uint8_t { AM_NONE = 0, AM_2D = 1, AM_3D = 2, AM_2D_HOLD = 3 };
 static Solution sol;
@@ -722,6 +765,9 @@ void setup() {
   ntrip::start();
   ntrip::configure(cfg.ntrip);
   hdg.reset();
+#if SWING_ADC_PIN >= 0
+  analogSetPinAttenuation(SWING_ADC_PIN, ADC_11db);
+#endif
 
 #ifdef CONTROLLER_LOCAL_CAB
   localSensor = createTiltSensor();
@@ -748,6 +794,7 @@ void loop() {
 #ifdef CONTROLLER_LOCAL_CAB
   pollLocalSensor();
 #endif
+  pollLocalSwing();
 
   uint32_t now = millis();
   static uint32_t lastSolve = 0, lastSend = 0, lastRate = 0;

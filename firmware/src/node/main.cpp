@@ -20,7 +20,8 @@
 //   net <0-255>       machine id for radio (must match the controller)
 //   tau <seconds>     filter time constant when still (default 0.20)
 //   swing on|off      read the boom swing angle sensor on the ANGLE input and send
-//                     it as the "swing" role (boom node, GradeNode rev B)
+//                     it as the "swing" role (only nodes built with SWING_ADC_PIN;
+//                     normally the sensor goes straight to the controller)
 //   stream            toggle live printout
 #include <Arduino.h>
 #include <WiFi.h>
@@ -43,10 +44,10 @@ using namespace grade;
 #define BATTERY_DIVIDER 2.0f    // Vbat = Vadc * divider
 #endif
 #ifndef SWING_ADC_PIN
-#define SWING_ADC_PIN -1        // analog angle sensor input (GradeNode rev B: GPIO3)
+#define SWING_ADC_PIN -1        // optional analog angle sensor input on a hand-wired node
 #endif
 #ifndef SWING_DIVIDER
-#define SWING_DIVIDER 2.0f      // sensor volts = pin volts * divider (rev B: 10k/10k)
+#define SWING_DIVIDER 2.0f      // sensor volts = pin volts * divider (10k/10k)
 #endif
 #ifndef SEND_HZ
 #define SEND_HZ 25
