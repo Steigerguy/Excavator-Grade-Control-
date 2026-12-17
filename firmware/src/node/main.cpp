@@ -23,6 +23,10 @@
 //                     it as the "swing" role (only nodes built with SWING_ADC_PIN;
 //                     normally the sensor goes straight to the controller)
 //   stream            toggle live printout
+//
+// Firmware updates: after the first USB flash, new node firmware can be sent
+// from the tablet over the CAN bus (Setup > Node firmware). The node answers on
+// its slot-1 role (or "swing" if it only reads the swing sensor).
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_now.h>
@@ -31,6 +35,9 @@
 #include <Protocol.h>
 #include <TiltSensor.h>
 #include <CanLink.h>
+#include <FwUpdate.h>
+#include <Update.h>
+#include <esp_ota_ops.h>
 
 using namespace grade;
 
@@ -82,6 +89,41 @@ static volatile int radioFails = 0;
 static volatile bool radioAcked = false;
 
 static const char* kRoleKeys[kMaxSlots] = {"role", "role2", "role3"};
+
+// ---- Firmware update over CAN (FwUpdate.h) -----------------------------------
+// Build tag: the controller and the node both check an image carries the tag of
+// this hardware variant, so a controller .bin or a BNO085 build can't land on an
+// SCL3300 GradeNode.
+#if defined(SENSOR_BNO085)
+#define FW_SENSOR "bno085"
+#else
+#define FW_SENSOR "scl3300"
+#endif
+#if CONFIG_IDF_TARGET_ESP32C3
+#define FW_CHIP_SUFFIX "-c3"
+static constexpr uint16_t kFwChip = fw::CHIP_ESP32C3;
+#elif CONFIG_IDF_TARGET_ESP32S3
+#define FW_CHIP_SUFFIX "-s3"
+static constexpr uint16_t kFwChip = fw::CHIP_ESP32S3;
+#else
+#define FW_CHIP_SUFFIX ""
+static constexpr uint16_t kFwChip = fw::CHIP_ESP32;
+#endif
+#define FW_STR2(x) #x
+#define FW_STR(x) FW_STR2(x)
+#define FW_MATCH "GRADE_NODE_FW/" FW_SENSOR FW_CHIP_SUFFIX "/"
+static const char kFwTag[] = FW_MATCH FW_STR(GRADE_FW_VERSION);
+
+struct OtaSink : fw::FlashSink {
+  bool begin(uint32_t size) override { return Update.begin(size, U_FLASH); }
+  bool write(const uint8_t* d, size_t len) override { return Update.write(const_cast<uint8_t*>(d), len) == len; }
+  bool end() override { return Update.end(true); }
+  void abort() override { Update.abort(); }
+};
+static OtaSink otaSink;
+static fw::Receiver* fwRx = nullptr;
+static uint8_t fwRoleNow = ROLE_NONE;
+static uint8_t fwRole();
 
 // ---- Boom swing angle sensor (analog) ----------------------------------------
 // Sent as its own role so it can live on any node (normally the boom node: the
@@ -182,8 +224,8 @@ static void printStatus() {
   const char* lm = linkMode == LINK_CAN ? "can" : (linkMode == LINK_RADIO ? "radio" : "both");
   Serial.printf("link=%s tau=%.2f\n", lm, tauStill);
   if (linkMode & LINK_CAN)
-    Serial.printf("  CAN %s  tx-fail=%lu bus-off=%lu\n", can.stateName(), (unsigned long)can.txFail,
-                  (unsigned long)can.busOffCount);
+    Serial.printf("  CAN %s  tx-fail=%lu bus-off=%lu  (firmware updates answer as \"%s\")\n", can.stateName(),
+                  (unsigned long)can.txFail, (unsigned long)can.busOffCount, roleName(fwRole()));
   if (linkMode & LINK_RADIO)
     Serial.printf("  radio net=%u chan=%u ctrl=%s\n", netId, channel,
                   haveCtrl ? "set (channel auto)" : "broadcast (fixed channel)");
@@ -280,7 +322,11 @@ void setup() {
     s.lastGoodMs = millis();
   }
 
-  Serial.printf("\nExcavator grade node, %d sensor(s)\n", numSlots);
+  Serial.printf("\nExcavator grade node, %d sensor(s), firmware %s\n", numSlots, kFwTag);
+  const esp_partition_t* ota = esp_ota_get_next_update_partition(nullptr);
+  static fw::Receiver rx(otaSink, kFwChip, kFirmwareVersion, FW_MATCH, ota ? ota->size : 0);
+  fwRx = &rx;
+  fwRx->sendReply = [](void*, const uint8_t* d, uint8_t len) { can.send(canId(fwRoleNow, fw::CAN_FW_REPLY), d, len); };
   if (slots[0].role == ROLE_NONE) Serial.println("Role not set! Type e.g.:  role boom");
 
   if (linkMode & LINK_CAN) {
@@ -289,6 +335,40 @@ void setup() {
   if (linkMode & LINK_RADIO) startRadio();
   else WiFi.mode(WIFI_OFF);
   printStatus();
+}
+
+// Role the controller addresses this node by for firmware updates.
+static uint8_t fwRole() {
+  if (slots[0].role != ROLE_NONE) return slots[0].role;
+  return swing.on ? ROLE_SWING : ROLE_NONE;
+}
+
+// Reads the CAN bus (also drains other nodes' traffic) and runs the update.
+static void pollCanFw() {
+  if (!(linkMode & LINK_CAN) || !fwRx) return;
+  uint8_t role = fwRole();
+  if (!fwRx->busy()) fwRoleNow = role;  // keep the role fixed during a transfer
+  uint32_t id;
+  uint8_t d[8], len;
+  for (int n = 0; n < 80 && can.receive(id, d, len); n++) {
+    if (fwRoleNow == ROLE_NONE) continue;
+    if (id == canId(fwRoleNow, fw::CAN_FW_CMD)) {
+      bool was = fwRx->busy();
+      fwRx->onCmd(d, len, millis());
+      if (!was && fwRx->busy()) Serial.println("firmware update over CAN started");
+    } else if (id == canId(fwRoleNow, fw::CAN_FW_DATA)) {
+      fwRx->onData(d, len, millis());
+    }
+  }
+  uint32_t ms = millis();
+  bool was = fwRx->busy();
+  fwRx->poll(ms);
+  if (was && !fwRx->busy()) Serial.println("firmware update stopped");
+  if (fwRx->restartDue(ms)) {
+    Serial.println("new firmware written, restarting");
+    delay(50);
+    ESP.restart();
+  }
 }
 
 static void readSlot(Slot& s) {
@@ -385,6 +465,11 @@ static void sendSwing() {
 void loop() {
   handleSerial();
   can.service();
+  pollCanFw();
+  if (fwRx && fwRx->busy()) {  // updating: keep the bus free, fast LED blink
+    digitalWrite(LED_PIN, (millis() / 100) & 1);
+    return;
+  }
   radioChannelHunt();
 
   for (int i = 0; i < numSlots; i++) readSlot(slots[i]);

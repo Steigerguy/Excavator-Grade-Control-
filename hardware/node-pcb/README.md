@@ -78,6 +78,9 @@ In the assembler's preview, **check the rotation of every IC, both diodes and th
    built-in USB puts itself into download mode. (If a bad firmware ever stops that, hold BOOT, J2 pin 6, to GND while plugging in.)
 3. Open a serial monitor over the same cable and set the role, e.g. `role boom`.
 
+After that first flash, later firmware can be sent from the tablet over the CAN bus (Setup → *Node firmware (over CAN)*,
+see the main README), so the USB port is only needed for the first flash or to recover a board.
+
 On USB alone the buck runs from about 4.6 V; fine for programming and bench tests. On the machine the board runs from 12 V as usual.
 
 ## How it was made and checked

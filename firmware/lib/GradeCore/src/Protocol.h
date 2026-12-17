@@ -95,8 +95,9 @@ inline bool packetValid(const SensorPacket& p) {
 // ---------------------------------------------------------------------------
 constexpr uint32_t kCanBaseId = 0x300;
 constexpr uint32_t kCanBitrate = 250000;
-constexpr uint8_t kFirmwareVersion = 3;
-enum CanMsg : uint8_t { CAN_GRAVITY = 0, CAN_GYRO = 1, CAN_STATUS = 2 };
+#define GRADE_FW_VERSION 4  // also in the node build tag (FwUpdate.h)
+constexpr uint8_t kFirmwareVersion = GRADE_FW_VERSION;
+enum CanMsg : uint8_t { CAN_GRAVITY = 0, CAN_GYRO = 1, CAN_STATUS = 2 };  // 5..7: firmware update, FwUpdate.h
 
 inline uint32_t canId(uint8_t role, uint8_t msg) { return kCanBaseId + ((uint32_t)role << 3) + msg; }
 

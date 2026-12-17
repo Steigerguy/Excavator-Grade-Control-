@@ -120,9 +120,18 @@ td,th{padding:6px;border-bottom:1px solid var(--line);text-align:left;font-size:
 <div id="setup" class="view">
   <div class="card">
     <h3>Sensors</h3>
-    <table id="senstab"><thead><tr><th>Node</th><th>Link</th><th>Status</th><th>Rate</th><th>Lost</th><th>Battery</th><th>Temp</th><th>Up vector (raw)</th></tr></thead><tbody></tbody></table>
+    <table id="senstab"><thead><tr><th>Node</th><th>Link</th><th>Status</th><th>Rate</th><th>Lost</th><th>Battery</th><th>Temp</th><th>Firmware</th><th>Up vector (raw)</th></tr></thead><tbody></tbody></table>
     <div class="help">Each node sends ~25 Hz. "still" = node gyro says it is not moving. No row = never heard from that node (check its role and wiring). <span id="canst"></span></div>
     <div class="row"><div id="angles" class="lbl"></div></div>
+  </div>
+
+  <div class="card">
+    <h3>Node firmware (over CAN)</h3>
+    <div class="help">Update the sensor nodes from here, no laptop at the boom. Build the node firmware (e.g. <i>pio run -e node_c3</i>), pick its <i>.pio/build/node_c3/firmware.bin</i> below and press Load, then Update. One node at a time, about a minute each; that node's readings stop meanwhile, so don't dig. A node needs firmware v4 or newer (flashed once over USB) to take updates over CAN. The file is checked: it must be a node firmware for that node's hardware (GradeNode / BNO085 box / SCL3300 box).</div>
+    <div class="row" style="align-items:center"><input type="file" id="fwfile" accept=".bin" style="flex:2"><button class="sm" id="fwload">Load</button></div>
+    <div class="lbl" id="fwimg" style="margin:8px 0"></div>
+    <table id="fwtab"><tbody></tbody></table>
+    <div class="row" style="margin-top:10px"><button class="sm" id="fwall">Update all CAN nodes</button><button class="sm" id="fwstop">Stop</button></div>
   </div>
 
   <div class="card">
@@ -331,6 +340,20 @@ $('bbench').onclick=()=>{if(confirm(is3D()?'Set the 3D grade point at the bucket
 $('bhold').onclick=()=>send({cmd:live.hold?'resume':'hold'});
 $('bclear').onclick=()=>{if(confirm('Clear benchmark?'))send({cmd:'clearBench'})};
 $('brst').onclick=()=>{if(confirm('Restart controller?'))send({cmd:'restart'})};
+$('fwload').onclick=()=>{const f=$('fwfile').files[0];if(!f)return toast('Pick the node firmware .bin first',false);
+  const fd=new FormData();fd.append('bin',f,f.name);$('fwimg').textContent='Uploading '+f.name+'...';
+  fetch('/fwnode',{method:'POST',body:fd}).then(r=>r.json()).then(j=>toast(j.msg,j.ok)).catch(()=>toast('Upload failed',false))};
+$('fwall').onclick=()=>{if(confirm('Update every node on the CAN bus? Readings stop while each node updates.'))send({cmd:'fwStart',role:'all'})};
+$('fwstop').onclick=()=>send({cmd:'fwAbort'});
+function fwUp(r){if(confirm('Update the '+r+' node? Its readings stop for about a minute.'))send({cmd:'fwStart',role:r})}
+function fwRender(S){
+  const F=live.fw||{},R=F.res||{};
+  $('fwimg').textContent=F.upl?'Uploading...':(F.img?'Loaded: '+F.img:'No node firmware loaded');
+  const roles=[...new Set([...Object.keys(S).filter(k=>S[k].link=='CAN'),...Object.keys(R)])];
+  $('fwtab').tBodies[0].innerHTML=roles.map(k=>{const s=S[k]||{};let st=R[k]||'';
+    if(F.role==k)st=`${F.msg} ${F.pct}%`+(F.n?' (node '+F.n+')':'');
+    return `<tr><td>${k}</td><td>${s.fw?'v'+s.fw:(s.link?'v3 or older':'')}</td><td>${st}</td><td><button class="sm" onclick="fwUp('${k}')"${F.role||!F.img?' disabled':''}>Update</button></td></tr>`}).join('')||'<tr><td class="lbl">No CAN nodes heard</td></tr>';
+}
 $('save').onclick=()=>send({cmd:'setConfig',cfg:readForms()});
 $('tab').onclick=()=>{const s=$('setup').classList.toggle('on');$('dig').classList.toggle('on',!s);$('tab').textContent=s?'Dig':'Setup';if(s)buildForms()};
 $('units').onclick=()=>{const k=Object.keys(U);units=k[(k.indexOf(units)+1)%k.length];localStorage.units=units;$('units').textContent=units;updGradeBtns();if($('setup').classList.contains('on'))buildForms();render()};
@@ -389,7 +412,8 @@ function sens(){
   if(!$('setup').classList.contains('on'))return;
   const S=live.sens||{},tb=$('senstab').tBodies[0];
   tb.innerHTML=Object.keys(S).map(k=>{const s=S[k];const st=s.age>600?'<span style="color:var(--up)">LOST</span>':(s.ok?(s.still?'still':'moving'):'<span style="color:var(--up)">FAULT</span>');
-    return `<tr><td>${k}</td><td>${s.link||''}</td><td>${st}</td><td>${s.hz.toFixed(0)} Hz</td><td>${s.lost}</td><td>${s.batt!==undefined?s.batt+' V':''}</td><td>${s.temp!==undefined?s.temp+' C':''}</td><td>${s.up.map(v=>v.toFixed(3)).join(', ')}</td></tr>`}).join('');
+    return `<tr><td>${k}</td><td>${s.link||''}</td><td>${st}</td><td>${s.hz.toFixed(0)} Hz</td><td>${s.lost}</td><td>${s.batt!==undefined?s.batt+' V':''}</td><td>${s.temp!==undefined?s.temp+' C':''}</td><td>${s.fw?'v'+s.fw:''}</td><td>${s.up.map(v=>v.toFixed(3)).join(', ')}</td></tr>`}).join('');
+  fwRender(S);
   const L=live;
   $('canst').textContent=L.can?`CAN bus: ${L.can.st}, ${L.can.rx} frames, bus-off ${L.can.boff}x`:'';
   const G=L.gnss,N=L.ntrip||{},H=L.hdg||{};

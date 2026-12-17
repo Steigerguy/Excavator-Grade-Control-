@@ -139,6 +139,16 @@ Node serial commands (115200 baud): `show`, `role`/`role2`/`role3 <cab|boom|stic
 Then type `ctrl <MAC>`, using the controller's MAC from Setup → Network. The node will find the controller's WiFi channel by itself;
 the controller's channel moves to the hotspot's channel.
 
+**Updating nodes over CAN (no laptop at the boom):** once a node runs firmware v4 or newer (flashed once over USB), later
+versions go out from the tablet. Build the node firmware (`pio run -e node_c3`), then on Setup → *Node firmware (over CAN)*
+pick `firmware/.pio/build/node_c3/firmware.bin`, press **Load**, then **Update** on one node or **Update all CAN nodes**.
+About a minute per node (≈14 kB/s at 250 kbit/s), one node at a time; that node's readings stop while it updates, so don't dig.
+The controller keeps the file in its spare flash slot (its own firmware is untouched) and checks it is a node image; each node
+checks again that it was built for its hardware (GradeNode, BNO085 box or SCL3300 box) and for its chip, checks every 448-byte
+block and the whole-image CRC, and only then switches to the new firmware. If anything goes wrong (cable pulled, power lost)
+the node keeps running its old firmware; just press Update again. A node answers on its slot-1 role (`show` prints it), so
+the second and third sensors of a stick box are updated with the stick box. Wireless (radio) nodes still update over USB.
+
 On the tablet: join WiFi **GradeControl** (password `excavate1`, change it under Setup → Network) and open **http://192.168.4.1**.
 
 **NTRIP:** under Setup → Hotspot & NTRIP, enter your phone hotspot's name and password plus the caster, port, mountpoint, user and password.
@@ -235,7 +245,8 @@ All of this lives in `firmware/lib/GradeCore`: pure C++ with unit tests (`pio te
 ```
 firmware/
   platformio.ini
-  lib/GradeCore/      kinematics, bucket profiles, 2D/3D grade, swing heading, GNSS/UBX/GGA, CAN + radio formats (pure C++, tested)
+  lib/GradeCore/      kinematics, bucket profiles, 2D/3D grade, swing heading, GNSS/UBX/GGA, CAN + radio formats,
+                      node firmware update over CAN (pure C++, tested)
   lib/TiltSensors/    SCL3300 (multi-sensor SPI) and BNO085 drivers
   lib/CanLink/        ESP32 CAN (TWAI) wrapper
   src/node/           sensor node firmware (1-3 sensors, CAN or radio)

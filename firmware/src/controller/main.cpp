@@ -57,6 +57,7 @@ struct NodeInfo {
   uint32_t gyroMs = 0;    // last yaw-rate sample used (any source)
   uint32_t nodeGyroMs = 0;  // last gyro sample from the node itself (CAN / radio)
   uint8_t link = 0;       // 1 = CAN, 2 = radio, 3 = local
+  uint8_t fwVer = 0;      // node firmware version (CAN status)
 };
 static NodeInfo nodes[ROLE_COUNT];
 static portMUX_TYPE nodesMux = portMUX_INITIALIZER_UNLOCKED;
@@ -106,11 +107,17 @@ static void onEspNowRecv(const uint8_t*, const uint8_t* data, int len) {
   portEXIT_CRITICAL(&nodesMux);
 }
 
+#include "NodeFw.h"
+
 static void pollCan() {
   uint32_t id;
   uint8_t d[8], len;
   int budget = 64;
   while (budget-- && can.receive(id, d, len)) {
+    if (nodefw::isReply(id)) {
+      nodefw::onReply(id, d, len);
+      continue;
+    }
     uint8_t role, msg;
     if (len != 8 || !canDecodeId(id, role, msg)) continue;
     uint32_t now = millis();
@@ -143,6 +150,7 @@ static void pollCan() {
       n.pkt.tempC = t;
       n.pkt.batteryV = b;
       n.pkt.sensorType = type;
+      n.fwVer = ver;
     }
     portEXIT_CRITICAL(&nodesMux);
   }
@@ -466,9 +474,11 @@ static String liveJson() {
     o["link"] = n.link == 1 ? "CAN" : (n.link == 2 ? "radio" : "local");
     if (n.pkt.batteryV > 0) o["batt"] = roundf(n.pkt.batteryV * 100) / 100;
     if (!isnan(n.pkt.tempC)) o["temp"] = roundf(n.pkt.tempC * 10) / 10;
+    if (n.fwVer) o["fw"] = n.fwVer;
     JsonArray up = o["up"].to<JsonArray>();
     for (int i = 0; i < 3; i++) up.add(r4(n.pkt.up[i]));
   }
+  nodefw::toJson(d["fw"].to<JsonObject>());
   JsonObject cb = d["can"].to<JsonObject>();
   cb["st"] = can.stateName();
   cb["rx"] = can.rxCount;
@@ -752,6 +762,23 @@ static void handleCommand(uint8_t client, JsonObjectConst m) {
     bucketPrompt = false;
     return;
   }
+  if (!strcmp(cmd, "fwStart")) {  // {role:"stick"} or {role:"all"}
+    const char* r = m["role"] | "";
+    uint8_t role = ROLE_NONE;
+    for (int i = ROLE_CAB; i < ROLE_COUNT; i++)
+      if (!strcmp(r, roleName(i))) role = (uint8_t)i;
+    if (role == ROLE_NONE && strcmp(r, "all")) return sendMsg(client, false, "Unknown node");
+    static NodeInfo copy[ROLE_COUNT];
+    portENTER_CRITICAL(&nodesMux);
+    memcpy(copy, nodes, sizeof(copy));
+    portEXIT_CRITICAL(&nodesMux);
+    const char* e = nodefw::start(role, copy, millis());
+    return sendMsg(client, !e, e ? e : "Node firmware update started");
+  }
+  if (!strcmp(cmd, "fwAbort")) {
+    nodefw::abortAll(millis());
+    return sendMsg(client, true, "Node firmware update stopped");
+  }
   if (!strcmp(cmd, "restart")) {
     sendMsg(client, true, "Restarting");
     delay(200);
@@ -809,6 +836,7 @@ void setup() {
 
   MDNS.begin("grade");
   http.on("/", [] { http.send_P(200, "text/html", INDEX_HTML); });
+  nodefw::begin();
   http.onNotFound([] { http.sendHeader("Location", "/"); http.send(302); });
   http.begin();
   ws.begin();
@@ -822,6 +850,7 @@ void loop() {
   http.handleClient();
   ws.loop();
   pollCan();
+  nodefw::poll();
   can.service();
   if (cfg.gnss.enabled) handleGnss();
 #ifdef CONTROLLER_LOCAL_CAB

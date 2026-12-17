@@ -3,7 +3,7 @@
 
 bool CanLink::begin(int txPin, int rxPin, uint32_t bitrate) {
   twai_general_config_t g = TWAI_GENERAL_CONFIG_DEFAULT((gpio_num_t)txPin, (gpio_num_t)rxPin, TWAI_MODE_NORMAL);
-  g.tx_queue_len = 16;
+  g.tx_queue_len = 32;  // firmware updates queue a block of frames at a time
   g.rx_queue_len = 64;
   twai_timing_config_t t;
   switch (bitrate) {
@@ -20,17 +20,19 @@ bool CanLink::begin(int txPin, int rxPin, uint32_t bitrate) {
 }
 
 bool CanLink::send(uint32_t id, const uint8_t* data, uint8_t len) {
+  if (trySend(id, data, len)) return true;
+  txFail++;
+  return false;
+}
+
+bool CanLink::trySend(uint32_t id, const uint8_t* data, uint8_t len) {
   if (!started_ || state_ != 1) return false;
   twai_message_t m = {};
   m.identifier = id;
   m.extd = 0;
   m.data_length_code = len > 8 ? 8 : len;
   memcpy(m.data, data, m.data_length_code);
-  if (twai_transmit(&m, 0) != ESP_OK) {
-    txFail++;
-    return false;
-  }
-  return true;
+  return twai_transmit(&m, 0) == ESP_OK;
 }
 
 bool CanLink::receive(uint32_t& id, uint8_t* data, uint8_t& len) {
