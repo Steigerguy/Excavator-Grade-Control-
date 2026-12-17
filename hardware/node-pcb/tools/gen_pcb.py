@@ -23,12 +23,12 @@ PRJ = os.path.normpath(os.path.join(HERE, ".."))
 BOARD = os.path.join(PRJ, "GradeNode.kicad_pcb")
 KIFP = "/usr/share/kicad/footprints"
 OX, OY = 100.0, 100.0          # board origin (top-left corner) in KiCad mm
-W, H = 50.0, 28.0              # board size (5 mm past the module for the right-hand holes)
+W, H = 50.0, 30.0              # board size (5 mm past the module for the right-hand holes)
 
 # (x, y, rotation_deg) relative to the board's top-left corner. y grows down.
 PLACE = {
     # connector + mounting
-    "J1": (2.0, 9.0, 0), "H1": (2.6, 2.6, 0), "H2": (2.6, 25.4, 0), "H3": (47.4, 25.4, 0),
+    "J1": (2.0, 9.0, 0), "H1": (2.6, 2.6, 0), "H2": (2.6, 27.4, 0), "H3": (47.4, 27.4, 0),
     "H4": (47.4, 2.6, 0),
     # input protection + buck (top-left)
     "F1": (8.0, 2.2, 0), "D2": (13.2, 2.2, 180), "D1": (8.6, 5.4, 0), "C1": (14.8, 5.9, 0),
@@ -39,8 +39,11 @@ PLACE = {
     "U2": (36.2, 9.86, 270), "C6": (29.1, 1.5, 0), "C7": (32.6, 1.5, 0), "R3": (35.7, 1.5, 0),
     "C8": (38.8, 1.5, 0), "R6": (41.9, 1.5, 0), "R5": (25.4, 12.4, 90), "R4": (25.4, 15.6, 90),
     "R7": (21.0, 12.4, 0), "D4": (21.0, 14.2, 0),
-    # programming pads under the module
-    "J2": (29.6, 25.6, 90),
+    # USB-C on the bottom edge under the module (shell 0.65 mm past the edge), its parts above it
+    "J3": (39.3, 27.0, 0), "U6": (36.0, 19.2, 0), "R11": (40.6, 17.9, 0), "R12": (40.6, 19.9, 0),
+    "D6": (32.6, 25.4, 90),
+    # backup programming pads (UART / BOOT / EN), bottom edge
+    "J2": (17.65, 28.4, 90),
     # CAN (bottom-left)
     "U3": (8.4, 21.2, 0), "C9": (9.4, 17.7, 0), "D5": (11.2, 12.8, 0),
     "JP1": (7.2, 26.0, 0), "R8": (10.6, 26.0, 0),
@@ -53,8 +56,8 @@ PLACE = {
 TEXTS = [  # (text, x, y, size, layer, rotation)
     ("+12V", 7.7, 9.0, 0.8, "F.SilkS", 0), ("GND", 7.7, 11.54, 0.8, "F.SilkS", 0),
     ("CANH", 7.9, 14.08, 0.8, "F.SilkS", 0), ("CANL", 7.9, 16.62, 0.8, "F.SilkS", 0),
-    ("TERM", 7.2, 24.4, 0.8, "F.SilkS", 0), ("USB/PROG", 34.05, 23.6, 0.8, "F.SilkS", 0),
-    ("GradeNode rev A  9-36V", 13.5, 4.0, 1.0, "B.SilkS", 0),
+    ("TERM", 7.2, 24.4, 0.8, "F.SilkS", 0), ("PROG", 14.0, 28.6, 0.8, "F.SilkS", 0),
+    ("GradeNode rev B  9-36V", 13.5, 4.0, 1.0, "B.SilkS", 0),
     ("PROG 1 3V3  2 GND  3 D-  4 D+", 13.5, 5.8, 0.8, "B.SilkS", 0),
     ("5 EN  6 BOOT  7 TX  8 RX", 13.5, 7.2, 0.8, "B.SilkS", 0),
     ("JP1 TERM: bridge on", 13.5, 8.8, 0.8, "B.SilkS", 0),

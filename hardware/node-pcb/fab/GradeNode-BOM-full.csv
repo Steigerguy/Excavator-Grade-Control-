@@ -6,12 +6,13 @@ Comment,Designator,Footprint,Qty,MPN / notes,LCSC,Fit
 1uF,C8,C_0603_1608Metric,1,X7R 0603 (EN power-up delay),C15849,yes
 100nF 50V,C14,C_0603_1608Metric,1,X7R 0603,C14663,DNP (cab node only)
 SMAJ33A,D1,D_SMA,1,"SMAJ33A (unidirectional, K=pad1)",C7544678,yes
-PMEG6010CEH,"D2,D3",D_SOD-123F,2,PMEG6010CEH 60V 1A (reverse polarity); PMEG6010CEH 60V 1A (catch diode),C110797,yes
+PMEG6010CEH,"D2,D3,D6",D_SOD-123F,3,PMEG6010CEH (USB 5 V -> buck); PMEG6010CEH 60V 1A (reverse polarity); PMEG6010CEH 60V 1A (catch diode),C110797,yes
 green,D4,LED_0603_1608Metric,1,0603 green LED,C51933293,yes
 NUP2105L,D5,SOT-23,1,NUP2105LT1G (CAN ESD),C284104,yes
 PTC 750mA,F1,Fuse_1206_3216Metric,1,"PTC 1206 0.75A hold / 1.5A trip, 30V",C56390849,yes
 12V/GND/CANH/CANL,J1,PinHeader_2x04_P2.54mm_Vertical,1,solder wires direct (or 2x4 2.54 header),,no - hand/none
-PROG,J2,PinHeader_1x08_P1.27mm_Vertical,1,"pads only, no header fitted - pogo / solder a USB lead",,no - hand/none
+PROG,J2,PinHeader_1x08_P1.27mm_Vertical,1,"pads only, no header fitted - backup: USB-serial adapter or pogo",,no - hand/none
+USB-C,J3,USB_C_Receptacle_HRO_TYPE-C-31-M-12,1,HRO TYPE-C-31-M-12,C165948,yes
 TERM,JP1,SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm,1,bridge on the LAST node only,,no - hand/none
 22uH,L1,L_Sunlord_SWPA4020S,1,Sunlord SWPA4020S220MT (>=0.8A sat),C1847949,yes
 100k 1%,R1,R_0603_1608Metric,1,0603 1%,verify,yes
@@ -19,8 +20,10 @@ TERM,JP1,SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm,1,bridge on the LAST nod
 10k,"R3,R4,R5,R6,R9,R10",R_0603_1608Metric,6,0603; 0603 (GPIO8 must be high at boot); 0603 (GPIO2 must be high at boot); 0603 (keeps gyro CS idle),C25804,yes
 1k,R7,R_0603_1608Metric,1,0603,C21190,yes
 120R,R8,R_0805_2012Metric,1,0805 1%,C17437,yes
+5.1k,"R11,R12",R_0603_1608Metric,2,0603 1% (USB-C sink: host turns on 5 V); 0603 1%,C23186,yes
 LMR16006XDDCR,U1,TSOT-23-6,1,LMR16006XDDCR (X = 0.7 MHz),C87080,yes
 ESP32-C3-MINI-1-N4,U2,ESP32-C3-MINI-1,1,ESP32-C3-MINI-1-N4,C2838502,yes
 SN65HVD230DR,U3,SOIC-8_3.9x4.9mm_P1.27mm,1,SN65HVD230DR,C12084,yes
 SCL3300-D01,U4,SCL3300-D01,1,Murata SCL3300-D01-10 (or -004 tape),verify,yes
 ICM-42688-P,U5,LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y,1,TDK ICM-42688-P (fit on cab node only),verify,DNP (cab node only)
+USBLC6-2SC6,U6,SOT-23-6,1,USBLC6-2SC6 (USB ESD),C7519,yes

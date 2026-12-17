@@ -36,7 +36,7 @@ cut/fill on a tablet.
 ## Hardware
 
 **Easiest: the GradeNode PCB** ([`hardware/node-pcb`](hardware/node-pcb/README.md)). It puts an ESP32-C3, SCL3300, CAN transceiver
-and a 9–36 V supply on one 50 × 28 mm board (4 × M2 holes), one per link, with 12 V and CAN in on 4 wires. The cab board also carries an ICM-42688 gyro
+and a 9–36 V supply on one 50 × 30 mm board (4 × M2 holes, USB-C for programming), one per link, with 12 V and CAN in on 4 wires. The cab board also carries an ICM-42688 gyro
 for fast swing heading. Flash it with `pio run -e node_c3`. Everything below about breakout boards still works if you'd rather hand-wire.
 
 | Qty | Part | Notes |

@@ -84,6 +84,7 @@ def main():
     JLC_FIX = {
         "U1": (0.0, 0.0, 180.0),   # TSOT-23-6: JLC model is 180 deg from KiCad
         "D5": (0.0, 0.0, 180.0),   # SOT-23: same
+        "U6": (0.0, 0.0, 180.0),   # SOT-23-6: same family, assumed same - check in the preview
         "U3": (0.0, 0.0, -90.0),   # SOIC-8: JLC model is 90 deg from KiCad
         "U2": (-2.7, 0.0, 0.0),    # ESP32-C3-MINI-1: JLC centres on the pads, not the body
     }

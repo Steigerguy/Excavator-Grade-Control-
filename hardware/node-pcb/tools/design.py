@@ -1,8 +1,9 @@
-"""GradeNode rev A: the netlist both the schematic and the PCB are generated from.
+"""GradeNode rev B: the netlist both the schematic and the PCB are generated from.
 
 One board fits every link (boom, stick, guide link / bucket, tilt bucket, cab):
   ESP32-C3-MINI-1 + Murata SCL3300 inclinometer + SN65HVD230 CAN transceiver
-  + 9-36 V buck (LMR16006X) + reverse/over-voltage protection.
+  + 9-36 V buck (LMR16006X) + reverse/over-voltage protection
+  + USB-C for programming / serial console (rev B; also powers the board on the bench).
   ICM-42688-P gyro footprint is DNP (fit it on the cab board only).
 
 Edit this file, then run  tools/build.sh  to regenerate everything.
@@ -31,7 +32,28 @@ PARTS = [
          fp="Connector_PinHeader_1.27mm:PinHeader_1x08_P1.27mm_Vertical",
          pins={"1": "+3V3", "2": "GND", "3": "USB_DM", "4": "USB_DP",
                "5": "EN", "6": "BOOT", "7": "U0TX", "8": "U0RX"},
-         mpn="pads only, no header fitted - pogo / solder a USB lead", lcsc=""),
+         mpn="pads only, no header fitted - backup: USB-serial adapter or pogo", lcsc=""),
+
+    # ---- USB-C: program / console. VBUS also runs the buck on the bench (no 12 V needed).
+    # D6 + D2 keep USB 5 V and the 12 V supply apart. Full-speed USB, ESD on D+/D-.
+    dict(ref="J3", sym="Connector:USB_C_Receptacle_USB2.0_16P", value="USB-C",
+         fp="Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12",
+         pins={"A1": "GND", "A12": "GND", "B1": "GND", "B12": "GND", "S1": "GND",
+               "A4": "VBUS", "A9": "VBUS", "B4": "VBUS", "B9": "VBUS",
+               "A5": "CC1", "B5": "CC2", "A6": "USB_DP", "B6": "USB_DP",
+               "A7": "USB_DM", "B7": "USB_DM"},
+         mpn="HRO TYPE-C-31-M-12", lcsc="C165948"),
+    dict(ref="R11", sym="Device:R", value="5.1k", fp="Resistor_SMD:R_0603_1608Metric",
+         pins={"1": "CC1", "2": "GND"}, mpn="0603 1% (USB-C sink: host turns on 5 V)", lcsc="C23186"),
+    dict(ref="R12", sym="Device:R", value="5.1k", fp="Resistor_SMD:R_0603_1608Metric",
+         pins={"1": "CC2", "2": "GND"}, mpn="0603 1%", lcsc="C23186"),
+    dict(ref="U6", sym="Power_Protection:USBLC6-2P6", value="USBLC6-2SC6",
+         fp="Package_TO_SOT_SMD:SOT-23-6",
+         pins={"1": "USB_DP", "6": "USB_DP", "3": "USB_DM", "4": "USB_DM", "2": "GND", "5": "VBUS"},
+         mpn="USBLC6-2SC6 (USB ESD)", lcsc="C7519"),
+    dict(ref="D6", sym="Device:D_Schottky", value="PMEG6010CEH",
+         fp="Diode_SMD:D_SOD-123F", pins={"1": "VIN", "2": "VBUS"},
+         mpn="PMEG6010CEH (USB 5 V -> buck)", lcsc="C110797"),
 
     # ---- Input protection --------------------------------------------------
     dict(ref="F1", sym="Device:Polyfuse", value="PTC 750mA",
@@ -157,7 +179,8 @@ JLC_MPN = {
     "C1": "CL31B225KBHNNNE", "C2": "CC0603KRX7R9BB104", "C4": "CL21A226MAQNNNE",
     "C6": "CL21A106KAYNNNE", "C8": "CL10A105KB8NNNC", "D1": "SMAJ33A", "D2": "PMEG6010CEH,115",
     "D4": "GL0603UG01", "D5": "NUP2105L", "L1": "SRP4020TA-220M", "R1": "0603WAF1003T5E",
-    "R2": "FRQ0603F3012TS", "R3": "0603WAF1002T5E", "R7": "0603WAF1001T5E", "R8": "0805W8F1200T5E",
+    "R2": "FRQ0603F3012TS", "R11": "0603WAF5101T5E", "U6": "USBLC6-2SC6", "J3": "TYPE-C-31-M-12",
+    "D6": "PMEG6010CEH,115", "R3": "0603WAF1002T5E", "R7": "0603WAF1001T5E", "R8": "0805W8F1200T5E",
     "U1": "LMR16006XDDCR", "U2": "ESP32-C3-MINI-1-N4", "U3": "SN65HVD230DR", "U4": "SCL3300-D01",
     "U5": "ICM-42688-P",
 }
