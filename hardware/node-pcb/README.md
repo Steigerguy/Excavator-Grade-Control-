@@ -1,20 +1,20 @@
 # GradeNode: one small board per link
 
-ESP32-C3 + Murata SCL3300 inclinometer + CAN transceiver + 9–36 V supply on one **45 × 28 mm** board.
+ESP32-C3 + Murata SCL3300 inclinometer + CAN transceiver + 9–36 V supply on one **50 × 28 mm** board.
 The same board goes on the cab, boom, stick, guide link and tilt bucket. Only the cab board gets the optional gyro chip.
 
 ![top](docs/pcb-top.png)
 
 | | |
 |---|---|
-| Board | 45 × 28 mm, 2 layers, 1.6 mm FR-4, 1 oz copper, GND pour on both layers. Every part is SMD on the top side, so it can be machine assembled in one pass. |
+| Board | 50 × 28 mm, 2 layers, 1.6 mm FR-4, 1 oz copper, GND pour on both layers. Every part is SMD on the top side, so it can be machine assembled in one pass. |
 | Rules | 0.2 mm signal tracks, 0.3 mm 3.3 V/GND, 0.4 mm 12 V side. 0.15 mm clearance (0.2 mm on the 12 V side). Vias are 0.6 mm with a 0.3 mm drill. Standard JLCPCB/PCBWay 2-layer capability. |
 | Power | 9–36 V in (12 V or 24 V machines), roughly 15–30 mA at 12 V with the radio off (estimate). Input path: PTC fuse, then SMAJ33A TVS, then reverse-polarity Schottky, then LMR16006X 60 V buck to 3.3 V. |
 | MCU | ESP32-C3-MINI-1-N4 module (RISC-V, TWAI CAN controller, native USB) |
 | Sensor | SCL3300-D01, mode 4 (12000 LSB/g, 10 Hz low-pass). It sits in the middle of the board, away from the connector. |
 | CAN | SN65HVD230 (3.3 V), NUP2105L ESD diodes, 120 Ω terminator on solder jumper JP1 |
 | Gyro (cab only) | ICM-42688-P footprint (U5 + C14), not fitted (DNP) on the other boards. Firmware finds it by itself. |
-| Mounting | 3 × M2 holes |
+| Mounting | 4 × M2 holes, 2.6 mm in from each corner (44.8 × 22.8 mm hole pattern). The strip right of the module (beside the antenna) has no copper. |
 
 ## Connections
 
@@ -50,7 +50,7 @@ In the assembler's preview, **check the rotation of every IC, both diodes and th
 
 ## Box and mounting
 
-- A small die-cast aluminium box with a gasket and at least **47 × 30 mm inside**. Use one or two cable glands (M12) for the bus cable(s).
+- A small die-cast aluminium box with a gasket and at least **52 × 30 mm inside**. Use one or two cable glands (M12) for the bus cable(s).
 - Bolt the board flat on M2 standoffs. The firmware doesn't care which way the board points: set the axes on the tablet.
   Check it with `show` on the serial console: with the board flat and the chip side up, it should read **z ≈ +1**.
 - Spray conformal coating over the board, but keep it off J2 if you want to reprogram later. Don't pot it hard:

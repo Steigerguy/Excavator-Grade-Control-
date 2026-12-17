@@ -23,12 +23,13 @@ PRJ = os.path.normpath(os.path.join(HERE, ".."))
 BOARD = os.path.join(PRJ, "GradeNode.kicad_pcb")
 KIFP = "/usr/share/kicad/footprints"
 OX, OY = 100.0, 100.0          # board origin (top-left corner) in KiCad mm
-W, H = 45.0, 28.0              # board size
+W, H = 50.0, 28.0              # board size (5 mm past the module for the right-hand holes)
 
 # (x, y, rotation_deg) relative to the board's top-left corner. y grows down.
 PLACE = {
     # connector + mounting
-    "J1": (2.0, 9.0, 0), "H1": (2.6, 2.6, 0), "H2": (2.6, 25.4, 0), "H3": (42.4, 25.4, 0),
+    "J1": (2.0, 9.0, 0), "H1": (2.6, 2.6, 0), "H2": (2.6, 25.4, 0), "H3": (47.4, 25.4, 0),
+    "H4": (47.4, 2.6, 0),
     # input protection + buck (top-left)
     "F1": (8.0, 2.2, 0), "D2": (13.2, 2.2, 180), "D1": (8.6, 5.4, 0), "C1": (14.8, 5.9, 0),
     "C2": (16.6, 2.9, 90), "U1": (19.8, 3.6, 180), "C3": (19.8, 0.95, 0), "D3": (19.8, 7.1, 0),
@@ -154,12 +155,15 @@ def place():
     outline(board)
     # no tracks/vias within 0.45 mm of the edge (the router only keeps 0.15 mm)
     e = 0.45
-    for rect in [(0, 0, W, e), (0, H - e, W, H), (0, 0, e, H), (W - e, 0, W, H)]:
+    # ...and no copper at all in the strip beside the antenna (right of the module, down to below it)
+    rects = [(0, 0, W, e, False), (0, H - e, W, H, False), (0, 0, e, H, False), (W - e, 0, W, H, False),
+             (44.6, 0, W, 18.0, True)]
+    for x0, y0, x1, y1, nopour in rects:
         z = pcbnew.ZONE(board)
         z.SetIsRuleArea(True)
         z.SetDoNotAllowTracks(True)
         z.SetDoNotAllowVias(True)
-        z.SetDoNotAllowCopperPour(False)
+        z.SetDoNotAllowCopperPour(nopour)
         z.SetDoNotAllowPads(False)
         z.SetDoNotAllowFootprints(False)
         ls = pcbnew.LSET()
@@ -168,7 +172,6 @@ def place():
         z.SetLayerSet(ls)
         ol = z.Outline()
         ol.NewOutline()
-        x0, y0, x1, y1 = rect
         for x, y in [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]:
             ol.Append(mm(OX + x), mm(OY + y))
         board.Add(z)

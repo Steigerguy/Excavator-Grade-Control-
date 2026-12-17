@@ -147,6 +147,7 @@ PARTS = [
     dict(ref="H1", sym="Mechanical:MountingHole", value="M2", fp="MountingHole:MountingHole_2.2mm_M2", pins={}, mpn="", lcsc=""),
     dict(ref="H2", sym="Mechanical:MountingHole", value="M2", fp="MountingHole:MountingHole_2.2mm_M2", pins={}, mpn="", lcsc=""),
     dict(ref="H3", sym="Mechanical:MountingHole", value="M2", fp="MountingHole:MountingHole_2.2mm_M2", pins={}, mpn="", lcsc=""),
+    dict(ref="H4", sym="Mechanical:MountingHole", value="M2", fp="MountingHole:MountingHole_2.2mm_M2", pins={}, mpn="", lcsc=""),
 ]
 
 POWER_NETS = {"VIN_RAW", "VIN_F", "VIN", "SW", "+3V3", "GND"}
