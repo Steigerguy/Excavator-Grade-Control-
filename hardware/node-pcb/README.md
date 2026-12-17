@@ -54,7 +54,7 @@ The same board goes on the cab, boom, stick, guide link and tilt bucket. Only th
 **Part numbers.** The JLC BOMs use the manufacturer part numbers and LCSC numbers that JLCPCB matched on its own BOM check,
 so the lines come up pre-selected. JLC warns ("the comment does not match") whenever the Comment column isn't the exact
 manufacturer part number, which is why the Comment holds the MPN rather than the value. The values are in `GradeNode-BOM-full.csv`.
-Still matched by JLC, so confirm them: **F1** (PTC, 1206, ≥0.35 A hold, ≥30 V) and **R1** (100 kΩ 1 % 0603, pick the Basic part).
+Still matched by JLC, so confirm them: **R1** (100 kΩ 1 % 0603, pick the Basic part).
 **L1** is a Bourns SRP4020TA-220M on the 4 × 4 mm Sunlord footprint: same size class, check the pads in JLC's preview.
 The SCL3300 often isn't stocked by assembly houses. If so, order it from Mouser or DigiKey and solder it yourself:
 it has gull-wing leads at 1 mm pitch, so it's easy with an iron. Leave U4 unselected in the assembly order in that case. (When this was checked, JLC listed it as C22416657 at about C$29 each with no stock.)

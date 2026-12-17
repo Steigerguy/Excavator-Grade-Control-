@@ -9,7 +9,7 @@ SMAJ33A,D1,D_SMA,1,"SMAJ33A (unidirectional, K=pad1)",C7544678,yes
 PMEG6010CEH,"D2,D3",D_SOD-123F,2,PMEG6010CEH 60V 1A (reverse polarity); PMEG6010CEH 60V 1A (catch diode),C110797,yes
 green,D4,LED_0603_1608Metric,1,0603 green LED,C51933293,yes
 NUP2105L,D5,SOT-23,1,NUP2105LT1G (CAN ESD),C284104,yes
-PTC 350mA,F1,Fuse_1206_3216Metric,1,PTC 1206 0.35A hold >=30V (e.g. Littelfuse 1206L035),verify,yes
+PTC 750mA,F1,Fuse_1206_3216Metric,1,"PTC 1206 0.75A hold / 1.5A trip, 30V",C56390849,yes
 12V/GND/CANH/CANL,J1,PinHeader_2x04_P2.54mm_Vertical,1,solder wires direct (or 2x4 2.54 header),,no - hand/none
 PROG,J2,PinHeader_1x08_P1.27mm_Vertical,1,"pads only, no header fitted - pogo / solder a USB lead",,no - hand/none
 TERM,JP1,SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm,1,bridge on the LAST node only,,no - hand/none

@@ -34,9 +34,9 @@ PARTS = [
          mpn="pads only, no header fitted - pogo / solder a USB lead", lcsc=""),
 
     # ---- Input protection --------------------------------------------------
-    dict(ref="F1", sym="Device:Polyfuse", value="PTC 350mA",
+    dict(ref="F1", sym="Device:Polyfuse", value="PTC 750mA",
          fp="Fuse:Fuse_1206_3216Metric", pins={"1": "VIN_RAW", "2": "VIN_F"},
-         mpn="PTC 1206 0.35A hold >=30V (e.g. Littelfuse 1206L035)", lcsc=LCSC_VERIFY),
+         mpn="PTC 1206 0.75A hold / 1.5A trip, 30V", lcsc="C56390849"),
     dict(ref="D1", sym="Device:D_TVS", value="SMAJ33A",
          fp="Diode_SMD:D_SMA", pins={"1": "VIN_F", "2": "GND"},
          mpn="SMAJ33A (unidirectional, K=pad1)", lcsc="C7544678"),

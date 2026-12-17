@@ -112,7 +112,7 @@
     (at 122.8 120 90)
     (descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C25804")
     (property "MPN" "0603")
     (attr smd)
     (fp_text reference "R9" (at 0 -1.43 90) (layer "F.SilkS") hide
@@ -747,7 +747,7 @@
     (at 121 112.4)
     (descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C21190")
     (property "MPN" "0603")
     (attr smd)
     (fp_text reference "R7" (at 0 -1.43) (layer "F.SilkS") hide
@@ -943,7 +943,7 @@
     (at 135.7 101.5)
     (descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C25804")
     (property "MPN" "0603")
     (attr smd)
     (fp_text reference "R3" (at 0 -1.43) (layer "F.SilkS") hide
@@ -1045,7 +1045,7 @@
     (at 125.4 112.4 90)
     (descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C25804")
     (property "MPN" "0603 (GPIO8 must be high at boot)")
     (attr smd)
     (fp_text reference "R5" (at 0 -1.43 90) (layer "F.SilkS") hide
@@ -1096,7 +1096,7 @@
     (at 130.6 121 90)
     (descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C25804")
     (property "MPN" "0603 (keeps gyro CS idle)")
     (attr smd)
     (fp_text reference "R10" (at 0 -1.43 90) (layer "F.SilkS") hide
@@ -1319,7 +1319,7 @@
     (at 141.9 101.5)
     (descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C25804")
     (property "MPN" "0603 (GPIO2 must be high at boot)")
     (attr smd)
     (fp_text reference "R6" (at 0 -1.43) (layer "F.SilkS") hide
@@ -1470,7 +1470,7 @@
     (at 119.8 103.6 180)
     (descr "TSOT, 6 Pin (https://www.jedec.org/sites/default/files/docs/MO-193D.pdf variant AA), generated with kicad-footprint-generator ipc_gullwing_generator.py")
     (tags "TSOT TO_SOT_SMD")
-    (property "LCSC" "verify")
+    (property "LCSC" "C87080")
     (property "MPN" "LMR16006XDDCR (X = 0.7 MHz)")
     (attr smd)
     (fp_text reference "U1" (at 0 -2.4 180) (layer "F.SilkS") hide
@@ -1544,14 +1544,14 @@
     (at 108 102.2)
     (descr "Fuse SMD 1206 (3216 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: http://www.tortai-tech.com/upload/download/2011102023233369053.pdf), generated with kicad-footprint-generator")
     (tags "fuse")
-    (property "LCSC" "verify")
-    (property "MPN" "PTC 1206 0.35A hold >=30V (e.g. Littelfuse 1206L035)")
+    (property "LCSC" "C56390849")
+    (property "MPN" "PTC 1206 0.75A hold / 1.5A trip, 30V")
     (attr smd)
     (fp_text reference "F1" (at 0 -1.82) (layer "F.SilkS") hide
         (effects (font (size 0.7 0.7) (thickness 0.12)))
       (tstamp c72996d2-9dee-45a2-8a1b-d82a22487187)
     )
-    (fp_text value "PTC 350mA" (at 0 1.82) (layer "F.Fab")
+    (fp_text value "PTC 750mA" (at 0 1.82) (layer "F.Fab")
         (effects (font (size 1 1) (thickness 0.15)))
       (tstamp ae345e2e-be25-4a11-aae3-28c5f191309c)
     )
@@ -2166,7 +2166,7 @@
     (at 110.6 126)
     (descr "Resistor SMD 0805 (2012 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C17437")
     (property "MPN" "0805 1%")
     (attr smd)
     (fp_text reference "R8" (at 0 -1.65) (layer "F.SilkS") hide
@@ -2217,7 +2217,7 @@
     (at 121 109.6)
     (descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C54830558")
     (property "MPN" "0603 1%  (Vout = 0.765*(1+R1/R2) = 3.31 V)")
     (attr smd)
     (fp_text reference "R2" (at 0 -1.43) (layer "F.SilkS") hide
@@ -2378,7 +2378,7 @@
     (at 124.6 104.2)
     (descr "Inductor, Sunlord, SWPA4020S, 4.0x4.0x2.0mm, https://www.sunlordinc.com/UploadFiles/PDF_Cat/20120704094224784.pdf")
     (tags "Inductor swpa")
-    (property "LCSC" "verify")
+    (property "LCSC" "C1847949")
     (property "MPN" "Sunlord SWPA4020S220MT (>=0.8A sat)")
     (attr smd)
     (fp_text reference "L1" (at 0 -3) (layer "F.SilkS") hide
@@ -2488,7 +2488,7 @@
     (at 125.4 115.6 90)
     (descr "Resistor SMD 0603 (1608 Metric), square (rectangular) end terminal, IPC_7351 nominal, (Body size source: IPC-SM-782 page 72, https://www.pcb-3d.com/wordpress/wp-content/uploads/ipc-sm-782a_amendment_1_and_2.pdf), generated with kicad-footprint-generator")
     (tags "resistor")
-    (property "LCSC" "verify")
+    (property "LCSC" "C25804")
     (property "MPN" "0603")
     (attr smd)
     (fp_text reference "R4" (at 0 -1.43 90) (layer "F.SilkS") hide
