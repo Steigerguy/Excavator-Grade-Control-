@@ -39,50 +39,68 @@ def main():
     raw = os.path.join(FAB, "pos-raw.csv")
     run("kicad-cli", "pcb", "export", "pos", "--format", "csv", "--units", "mm", "--side", "front",
         "-o", raw, PCB)
-    # not machine-placed: DNP parts, mounting holes, wire pads / solder jumper (no LCSC field)
-    dnp = {p["ref"] for p in PARTS if p.get("dnp") or not p.get("lcsc")}
     rows = list(csv.DictReader(open(raw)))
-    with open(os.path.join(FAB, "GradeNode-CPL.csv"), "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
-        for r in rows:
-            if r["Ref"] in dnp or r["Ref"].startswith("H"):
-                continue
-            w.writerow([r["Ref"], r["PosX"] + "mm", r["PosY"] + "mm", "Top", r["Rot"]])
     os.remove(raw)
-
-    # BOM grouped by value + footprint
-    groups = {}
-    for p in PARTS:
-        if p["ref"].startswith("H"):
+    # DNP parts carry "exclude from position files", so kicad-cli skips them; add them from the
+    # board in the same convention (X, -Y, footprint rotation) for the gyro variant.
+    have = {r["Ref"] for r in rows}
+    import pcbnew  # noqa: E402  (KiCad's python)
+    for fp in pcbnew.LoadBoard(PCB).GetFootprints():
+        ref = fp.GetReference()
+        if ref in have or ref.startswith("H"):
             continue
-        fit = "DNP (cab node only)" if p.get("dnp") else ("yes" if p.get("lcsc") else "no - hand/none")
-        key = (p["value"], p["fp"].split(":")[1], p.get("lcsc", ""), fit)
-        g = groups.setdefault(key, {"refs": [], "notes": []})
-        g["refs"].append(p["ref"])
-        if p.get("mpn") and p["mpn"] not in g["notes"]:
-            g["notes"].append(p["mpn"])
+        pos = fp.GetPosition()
+        rows.append({"Ref": ref, "PosX": f"{pcbnew.ToMM(pos.x):.6f}", "PosY": f"{-pcbnew.ToMM(pos.y):.6f}",
+                     "Rot": f"{fp.GetOrientationDegrees():.6f}"})
 
     def refkey(r):
         m = re.match(r"([A-Z]+)(\d+)", r)
         return (m.group(1), int(m.group(2)))
 
-    ordered = sorted(groups.items(), key=lambda kv: min(map(refkey, kv[1]["refs"])))
-    # Assembly BOM (JLCPCB format): only the parts the machine places, same set as the CPL.
-    with open(os.path.join(FAB, "GradeNode-BOM.csv"), "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
-        for (val, fp, lcsc, fit), g in ordered:
-            if fit != "yes":
+    def placed(p, gyro):
+        # machine-placed: has an LCSC field (wire pads / jumper / holes don't), and not DNP
+        # unless this is the gyro-on-every-board variant
+        return bool(p.get("lcsc")) and not p["ref"].startswith("H") and (gyro or not p.get("dnp"))
+
+    def groups_of(sel):
+        groups = {}
+        for p in PARTS:
+            if p["ref"].startswith("H"):
                 continue
-            refs = sorted(g["refs"], key=refkey)
-            w.writerow([val, ",".join(refs), fp, "" if lcsc == "verify" else lcsc])
+            fit = sel(p)
+            key = (p["value"], p["fp"].split(":")[1], p.get("lcsc", ""), fit)
+            g = groups.setdefault(key, {"refs": [], "notes": []})
+            g["refs"].append(p["ref"])
+            if p.get("mpn") and p["mpn"] not in g["notes"]:
+                g["notes"].append(p["mpn"])
+        return sorted(groups.items(), key=lambda kv: min(map(refkey, kv[1]["refs"])))
+
+    # Assembly files (JLCPCB format): BOM and CPL hold the same machine-placed set.
+    #   GradeNode-BOM/CPL.csv       gyro (U5, C14) not fitted - fit it on the cab board yourself
+    #   GradeNode-BOM/CPL-gyro.csv  gyro fitted on every board (unused on the non-cab boards)
+    for suffix, gyro in (("", False), ("-gyro", True)):
+        refs_placed = {p["ref"] for p in PARTS if placed(p, gyro)}
+        with open(os.path.join(FAB, f"GradeNode-CPL{suffix}.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
+            for r in rows:
+                if r["Ref"] in refs_placed:
+                    w.writerow([r["Ref"], r["PosX"] + "mm", r["PosY"] + "mm", "Top", r["Rot"]])
+        with open(os.path.join(FAB, f"GradeNode-BOM{suffix}.csv"), "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
+            for (val, fp, lcsc, fit), g in groups_of(lambda p: placed(p, gyro)):
+                if fit:
+                    refs = sorted(g["refs"], key=refkey)
+                    w.writerow([val, ",".join(refs), fp, "" if lcsc == "verify" else lcsc])
 
     # Full BOM with notes, the not-fitted parts and the cab-only gyro.
+    def fit_text(p):
+        return "DNP (cab node only)" if p.get("dnp") else ("yes" if p.get("lcsc") else "no - hand/none")
     with open(os.path.join(FAB, "GradeNode-BOM-full.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["Comment", "Designator", "Footprint", "Qty", "MPN / notes", "LCSC", "Fit"])
-        for (val, fp, lcsc, fit), g in ordered:
+        for (val, fp, lcsc, fit), g in groups_of(fit_text):
             refs = sorted(g["refs"], key=refkey)
             w.writerow([val, ",".join(refs), fp, len(refs), "; ".join(g["notes"]), lcsc, fit])
 

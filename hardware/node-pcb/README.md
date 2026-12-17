@@ -29,7 +29,7 @@ The same board goes on the cab, boom, stick, guide link and tilt bucket. Only th
 
 | Board | Fit |
 |---|---|
-| cab | everything **plus U5 (ICM-42688-P) and C14**. The gyro is what makes swing heading fast. |
+| cab | everything **plus U5 (ICM-42688-P) and C14**. The gyro is what makes swing heading fast. (Already on every board if you ordered the `-gyro` BOM/CPL.) |
 | boom, stick, guide link, tilt | everything except U5 and C14 |
 | last node on the chain | also bridge JP1 |
 
@@ -40,11 +40,15 @@ The same board goes on the cab, boom, stick, guide link and tilt bucket. Only th
 - `GradeNode-gerbers.zip`: upload to the PCB house as is.
 - `GradeNode-BOM.csv` and `GradeNode-CPL.csv`: for JLCPCB assembly. Both hold only the parts the machine places,
   so the cab-only gyro (U5, C14), J1/J2 and JP1 aren't in them.
+- `GradeNode-BOM-gyro.csv` and `GradeNode-CPL-gyro.csv`: the same with the **gyro fitted on every board**. Use this pair
+  if you don't want to hot-air the tiny gyro onto the cab board yourself (an assembler can't fit it to just one board in a batch).
+  It costs a few dollars a board. The firmware finds the gyro by itself. On the boom, stick and bucket boards it only helps the
+  "moving / still" filtering; the controller uses the cab board's gyro for heading. Always upload the BOM and CPL **as a pair**.
 - `GradeNode-BOM-full.csv`: every part, with notes and the MPNs.
 - `GradeNode-schematic.pdf`
 
 **Part numbers.** The capacitors, diodes, LED and CAN ESD part carry the LCSC numbers JLCPCB matched on its BOM check,
-plus the ESP32-C3-MINI-1-N4 (**C2838502**) and SN65HVD230DR (**C12084**). The resistors, PTC, inductor and LMR16006 are left blank
+plus the ESP32-C3-MINI-1-N4 (**C2838502**) and SN65HVD230DR (**C12084**). The resistors, PTC, inductor, LMR16006 and ICM-42688-P are left blank
 for JLC to match: check each match against the value and package in the full BOM.
 All 100 nF capacitors are the same 50 V X7R part (C14663), so they come out as one line.
 The SCL3300 often isn't stocked by assembly houses. If so, order it from Mouser or DigiKey and solder it yourself:
