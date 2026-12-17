@@ -56,8 +56,12 @@ for fast swing heading. Flash it with `pio run -e node_c3`. Everything below abo
   It runs over SPI, so **one ESP32 can read up to 3**. The stick box reads the stick sensor plus remote boards on the guide link and the tilt bucket.
 - **BNO085:** fused gravity plus a gyro, but only about 0.3–1° absolute, so expect **±2–5 cm**. One per ESP32 (a library limitation), and I2C only reaches about 30 cm of cable.
 - **Cab gyro:** heading tracking during fast swings uses the cab node's gyro. The SCL3300 has no gyro, so with an SCL3300 cab node the heading
-  learns from the circle alone. That works, but it's slower and noisier. On the GradeNode PCB, fit the ICM-42688 gyro on the cab board. Otherwise: use a BNO085 on the controller board as the cab sensor
-  (`controller_local_bno085` env), or add one later. The cab's tilt accuracy matters more in 3D, because the antenna is up on the roof.
+  learns from the circle alone. That works, but it's slower and noisier. **Cheapest way to get the gyro: a BNO085 breakout on the controller**
+  (I2C: SDA 21, SCL 22, 3.3 V, GND; build `controller_local_bno085`). The controller box is on the cab, so it turns with the
+  house, and it can sit at any angle. With a GradeNode cab board on the bus, the GradeNode gives the cab **tilt** (SCL3300,
+  far more accurate) and the BNO085 only gives the **turn rate** for heading. With no cab board, the BNO085 does both.
+  A cab node's own gyro (ICM-42688 fitted) is used first if there is one. The web page shows which gyro is in use.
+  The cab's tilt accuracy matters more in 3D, because the antenna is up on the roof.
 
 ### Wiring
 
@@ -114,7 +118,7 @@ Install [PlatformIO](https://platformio.org/) (the VS Code extension or the CLI)
 
 ```bash
 cd firmware
-pio run -e controller -t upload           # or controller_local_bno085 (cab IMU on the controller board)
+pio run -e controller -t upload           # or controller_local_bno085 (BNO085 on the controller: cab gyro, + cab tilt if no cab node)
 pio run -e node_c3 -t upload              # GradeNode PCB (one per link), over its USB pads
 pio run -e node_scl3300 -t upload         # hand-wired ESP32 node (node_bno085 for BNO085 nodes)
 pio device monitor                         # then set roles, e.g. on the stick box:

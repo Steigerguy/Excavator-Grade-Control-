@@ -29,7 +29,7 @@ The same board goes on the cab, boom, stick, guide link and tilt bucket. Only th
 
 | Board | Fit |
 |---|---|
-| cab | everything **plus U5 (ICM-42688-P) and C14**. The gyro is what makes swing heading fast. (Already on every board if you ordered the `-gyro` BOM/CPL.) |
+| cab | everything, and **optionally U5 (ICM-42688-P) and C14**. The gyro is what makes swing heading fast. Simpler: leave U5 off and put a BNO085 breakout on the controller (`controller_local_bno085`); it gives the turn rate and the cab board still gives the tilt. (U5 is already on every board if you ordered the `-gyro` BOM/CPL.) |
 | boom, stick, guide link, tilt | everything except U5 and C14 |
 | last node on the chain | also bridge JP1 |
 

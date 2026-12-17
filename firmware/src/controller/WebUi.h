@@ -398,7 +398,7 @@ function sens(){
     ['Fix',G.q!==undefined?(({0:'none',1:'GPS',2:'DGPS',4:'RTK fixed',5:'RTK float'})[G.q]+', '+G.sv+' sats, H '+(G.hacc*100).toFixed(1)+' cm, V '+(G.vacc*100).toFixed(1)+' cm'):'--'],
     ['Hotspot WiFi',L.wifi?'connected':'not connected'],
     ['NTRIP',(N.st||'off')+(N.kb!==undefined?', '+N.kb+' kB':'')+(N.age!==undefined?', last data '+(N.age/1000).toFixed(1)+' s ago':'')],
-    ['Heading',H.ok?(Math.round(H.az)+'\u00b0 '+(H.st==1?'(locked on swing centre)':'(gyro only - swing to re-lock)')):('learning: swing '+(H.arc||0)+' of 70\u00b0'+(H.gyro?'':' (no cab gyro - slower)'))],
+    ['Heading',H.ok?(Math.round(H.az)+'\u00b0 '+(H.st==1?'(locked on swing centre)':'(gyro only - swing to re-lock)')):('learning: swing '+(H.arc||0)+' of 70\u00b0'+(H.gyro?'':' (no cab gyro - slower)'))+(H.gyro?(H.gsrc==2?' \u00b7 gyro: controller IMU':' \u00b7 gyro: cab node'):'')],
     ['Mode',L.mode||'--']
   ].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join(''):'<tr><td>GNSS disabled</td></tr>';
   if(L.ok){$('angles').textContent=`boom ${L.boom.toFixed(2)}°  stick ${L.stick.toFixed(2)}°  bucket ${L.bucket.toFixed(2)}°`+(cfg.bucketMode==1?`  guide ${L.guide.toFixed(2)}°`:'')+`  lean ${L.lean.toFixed(2)}°  pitch ${L.pitch.toFixed(2)}°  roll ${L.roll.toFixed(2)}°`+(L.tilt!==undefined?`  tilt ${L.tilt.toFixed(2)}°`:'')+(L.swing!==undefined?`  swing ${L.swing.toFixed(1)}°`:'')+`  tip height ${fmt(L.h)}`;

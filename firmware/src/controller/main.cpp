@@ -54,12 +54,14 @@ struct NodeInfo {
   uint32_t count = 0;     // gravity updates in current 1 s window
   float hz = 0;
   uint32_t lost = 0;      // missing sequence numbers
-  uint32_t gyroMs = 0;
+  uint32_t gyroMs = 0;    // last yaw-rate sample used (any source)
+  uint32_t nodeGyroMs = 0;  // last gyro sample from the node itself (CAN / radio)
   uint8_t link = 0;       // 1 = CAN, 2 = radio, 3 = local
 };
 static NodeInfo nodes[ROLE_COUNT];
 static portMUX_TYPE nodesMux = portMUX_INITIALIZER_UNLOCKED;
 static float pendingYaw = 0;  // cab gyro yaw accumulated since last use (rad)
+static uint8_t gyroSrc = 0;   // 0 none, 1 cab node, 2 controller IMU
 
 static void noteSeq(NodeInfo& n, uint32_t seq, uint32_t mod) {
   if (n.rxMs) {
@@ -79,6 +81,14 @@ static void integrateCabYaw(NodeInfo& n, uint32_t now) {
   n.gyroMs = now;
 }
 
+// Remote cab node gyro (CAN or radio): always preferred over the controller's own IMU.
+static void integrateNodeYaw(NodeInfo& n, uint32_t now) {
+  if (!(n.nodeGyroMs && now - n.nodeGyroMs < 250)) n.gyroMs = 0;  // source change: restart dt
+  integrateCabYaw(n, now);
+  n.nodeGyroMs = now;
+  gyroSrc = 1;
+}
+
 static void onEspNowRecv(const uint8_t*, const uint8_t* data, int len) {
   if (len != (int)sizeof(SensorPacket)) return;
   SensorPacket p;
@@ -92,7 +102,7 @@ static void onEspNowRecv(const uint8_t*, const uint8_t* data, int len) {
   n.rxMs = now;
   n.count++;
   n.link = 2;
-  if (p.role == ROLE_CAB && (p.flags & PF_HAS_GYRO)) integrateCabYaw(n, now);
+  if (p.role == ROLE_CAB && (p.flags & PF_HAS_GYRO)) integrateNodeYaw(n, now);
   portEXIT_CRITICAL(&nodesMux);
 }
 
@@ -124,7 +134,7 @@ static void pollCan() {
       canDecodeGyro(d, g);
       for (int i = 0; i < 3; i++) n.pkt.gyro[i] = g[i];
       n.pkt.flags |= PF_HAS_GYRO;
-      if (role == ROLE_CAB) integrateCabYaw(n, now);
+      if (role == ROLE_CAB) integrateNodeYaw(n, now);
     } else {
       uint8_t ver, type;
       uint16_t errs;
@@ -139,31 +149,53 @@ static void pollCan() {
 }
 
 #ifdef CONTROLLER_LOCAL_CAB
+// IMU (BNO085 / BNO055) on the controller board, inside the cab box.
+//  - No cab node on the bus: it is the cab sensor (tilt + gyro).
+//  - A cab node (GradeNode SCL3300) is on the bus: the node gives the tilt (far more
+//    accurate) and this IMU only supplies the yaw rate for heading, unless the node has
+//    its own gyro. The yaw rate is gyro . up in the IMU's own frame, so the IMU can be
+//    mounted at any angle - it only has to turn with the house.
 static TiltSensor* localSensor = nullptr;
 static float localFilt[3] = {0, 0, 1};
 static void pollLocalSensor() {
   TiltSample s;
   if (!localSensor || !localSensor->poll(s)) return;
   for (int i = 0; i < 3; i++) localFilt[i] += 0.05f * (s.up[i] - localFilt[i]);  // ~0.2 s at 100 Hz
-  static uint32_t lastMs = 0, seq = 0;
-  uint32_t now = millis();
-  if (now - lastMs < 40) return;
-  lastMs = now;
   float nrm = sqrtf(localFilt[0] * localFilt[0] + localFilt[1] * localFilt[1] + localFilt[2] * localFilt[2]);
+  if (nrm < 0.1f) return;
+  float up[3] = {localFilt[0] / nrm, localFilt[1] / nrm, localFilt[2] / nrm};
+  static uint32_t lastPubMs = 0, lastYawMs = 0, seq = 0;
+  uint32_t now = millis();
+
   portENTER_CRITICAL(&nodesMux);
   NodeInfo& n = nodes[ROLE_CAB];
-  for (int i = 0; i < 3; i++) {
-    n.pkt.up[i] = nrm > 0.1f ? localFilt[i] / nrm : 0;
-    n.pkt.gyro[i] = s.gyro[i];
+  bool nodeCab = n.link != 3 && n.rxMs && now - n.rxMs < kStaleMs;
+  bool nodeGyro = n.nodeGyroMs && now - n.nodeGyroMs < kStaleMs;
+  // yaw from every IMU sample (~100 Hz) unless the cab node has its own gyro
+  if (s.hasGyro && !nodeGyro) {
+    float rate = s.gyro[0] * up[0] + s.gyro[1] * up[1] + s.gyro[2] * up[2];
+    if (lastYawMs && n.gyroMs == lastYawMs) {
+      float dt = (now - lastYawMs) * 0.001f;
+      if (dt > 0 && dt < 0.25f) pendingYaw += rate * dt;
+    }
+    n.gyroMs = lastYawMs = now;
+    gyroSrc = 2;
   }
-  n.pkt.flags = PF_SENSOR_OK | (s.hasGyro ? PF_HAS_GYRO : 0);
-  n.pkt.sensorType = localSensor->type();
-  n.pkt.tempC = s.tempC;
-  n.pkt.seq = seq++;
-  n.rxMs = now;
-  n.count++;
-  n.link = 3;
-  if (s.hasGyro) integrateCabYaw(n, now);
+  // tilt: only when no cab node is on the bus
+  if (!nodeCab && now - lastPubMs >= 40) {
+    lastPubMs = now;
+    for (int i = 0; i < 3; i++) {
+      n.pkt.up[i] = up[i];
+      n.pkt.gyro[i] = s.gyro[i];
+    }
+    n.pkt.flags = PF_SENSOR_OK | (s.hasGyro ? PF_HAS_GYRO : 0);
+    n.pkt.sensorType = localSensor->type();
+    n.pkt.tempC = s.tempC;
+    n.pkt.seq = seq++;
+    n.rxMs = now;
+    n.count++;
+    n.link = 3;
+  }
   portEXIT_CRITICAL(&nodesMux);
 }
 #endif
@@ -412,6 +444,7 @@ static String liveJson() {
     h["az"] = r3(headingToAzDeg(hdg.heading));
     h["arc"] = (int)hdg.arcDeg;
     h["gyro"] = cabGyro;
+    if (cabGyro) h["gsrc"] = gyroSrc;
   }
   d["wifi"] = WiFi.status() == WL_CONNECTED;
 
