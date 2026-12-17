@@ -52,14 +52,14 @@ PARTS = [
     dict(ref="U1", sym="Regulator_Switching:LMR16006YQ", value="LMR16006XDDCR",
          fp="Package_TO_SOT_SMD:TSOT-23-6",
          pins={"1": "CB", "2": "GND", "3": "FB", "4": "VIN", "5": "VIN", "6": "SW"},
-         mpn="LMR16006XDDCR (X = 0.7 MHz)", lcsc=LCSC_VERIFY),
+         mpn="LMR16006XDDCR (X = 0.7 MHz)", lcsc="C87080"),
     dict(ref="C3", sym="Device:C", value="100nF 50V", fp="Capacitor_SMD:C_0603_1608Metric",
          pins={"1": "CB", "2": "SW"}, mpn="X7R 0603 25V", lcsc="C14663"),
     dict(ref="D3", sym="Device:D_Schottky", value="PMEG6010CEH",
          fp="Diode_SMD:D_SOD-123F", pins={"1": "SW", "2": "GND"},
          mpn="PMEG6010CEH 60V 1A (catch diode)", lcsc="C110797"),
     dict(ref="L1", sym="Device:L", value="22uH", fp="Inductor_SMD:L_Sunlord_SWPA4020S",
-         pins={"1": "SW", "2": "+3V3"}, mpn="Sunlord SWPA4020S220MT (>=0.8A sat)", lcsc=LCSC_VERIFY),
+         pins={"1": "SW", "2": "+3V3"}, mpn="Sunlord SWPA4020S220MT (>=0.8A sat)", lcsc="C1847949"),
     dict(ref="C4", sym="Device:C", value="22uF 10V", fp="Capacitor_SMD:C_0805_2012Metric",
          pins={"1": "+3V3", "2": "GND"}, mpn="X5R 0805 10V", lcsc="C45783"),
     dict(ref="C5", sym="Device:C", value="22uF 10V", fp="Capacitor_SMD:C_0805_2012Metric",
@@ -67,7 +67,7 @@ PARTS = [
     dict(ref="R1", sym="Device:R", value="100k 1%", fp="Resistor_SMD:R_0603_1608Metric",
          pins={"1": "+3V3", "2": "FB"}, mpn="0603 1%", lcsc=LCSC_VERIFY),
     dict(ref="R2", sym="Device:R", value="30.1k 1%", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "FB", "2": "GND"}, mpn="0603 1%  (Vout = 0.765*(1+R1/R2) = 3.31 V)", lcsc=LCSC_VERIFY),
+         pins={"1": "FB", "2": "GND"}, mpn="0603 1%  (Vout = 0.765*(1+R1/R2) = 3.31 V)", lcsc="C54830558"),
 
     # ---- ESP32-C3 module ---------------------------------------------------
     dict(ref="U2", sym="GradeNode:ESP32-C3-MINI-1", value="ESP32-C3-MINI-1-N4",
@@ -83,17 +83,17 @@ PARTS = [
     dict(ref="C7", sym="Device:C", value="100nF 50V", fp="Capacitor_SMD:C_0603_1608Metric",
          pins={"1": "+3V3", "2": "GND"}, mpn="X7R 0603", lcsc="C14663"),
     dict(ref="R3", sym="Device:R", value="10k", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "+3V3", "2": "EN"}, mpn="0603", lcsc=LCSC_VERIFY),
+         pins={"1": "+3V3", "2": "EN"}, mpn="0603", lcsc="C25804"),
     dict(ref="C8", sym="Device:C", value="1uF", fp="Capacitor_SMD:C_0603_1608Metric",
          pins={"1": "EN", "2": "GND"}, mpn="X7R 0603 (EN power-up delay)", lcsc="C15849"),
     dict(ref="R4", sym="Device:R", value="10k", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "+3V3", "2": "BOOT"}, mpn="0603", lcsc=LCSC_VERIFY),
+         pins={"1": "+3V3", "2": "BOOT"}, mpn="0603", lcsc="C25804"),
     dict(ref="R5", sym="Device:R", value="10k", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "+3V3", "2": "STRAP8"}, mpn="0603 (GPIO8 must be high at boot)", lcsc=LCSC_VERIFY),
+         pins={"1": "+3V3", "2": "STRAP8"}, mpn="0603 (GPIO8 must be high at boot)", lcsc="C25804"),
     dict(ref="R6", sym="Device:R", value="10k", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "+3V3", "2": "STRAP2"}, mpn="0603 (GPIO2 must be high at boot)", lcsc=LCSC_VERIFY),
+         pins={"1": "+3V3", "2": "STRAP2"}, mpn="0603 (GPIO2 must be high at boot)", lcsc="C25804"),
     dict(ref="R7", sym="Device:R", value="1k", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "LED", "2": "LED_A"}, mpn="0603", lcsc=LCSC_VERIFY),
+         pins={"1": "LED", "2": "LED_A"}, mpn="0603", lcsc="C21190"),
     dict(ref="D4", sym="Device:LED", value="green", fp="LED_SMD:LED_0603_1608Metric",
          pins={"1": "GND", "2": "LED_A"}, mpn="0603 green LED", lcsc="C51933293"),
 
@@ -112,7 +112,7 @@ PARTS = [
          fp="Jumper:SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm",
          pins={"1": "CANH", "2": "TERM"}, mpn="bridge on the LAST node only", lcsc=""),
     dict(ref="R8", sym="Device:R", value="120R", fp="Resistor_SMD:R_0805_2012Metric",
-         pins={"1": "TERM", "2": "CANL"}, mpn="0805 1%", lcsc=LCSC_VERIFY),
+         pins={"1": "TERM", "2": "CANL"}, mpn="0805 1%", lcsc="C17437"),
 
     # ---- Inclinometer --------------------------------------------------------
     dict(ref="U4", sym="GradeNode:SCL3300-D01", value="SCL3300-D01",
@@ -130,7 +130,7 @@ PARTS = [
     dict(ref="C13", sym="Device:C", value="100nF 50V", fp="Capacitor_SMD:C_0603_1608Metric",
          pins={"1": "D_EXTC", "2": "GND"}, mpn="X7R 0603 (D_EXTC)", lcsc="C14663"),
     dict(ref="R9", sym="Device:R", value="10k", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "+3V3", "2": "CS_SCL"}, mpn="0603", lcsc=LCSC_VERIFY),
+         pins={"1": "+3V3", "2": "CS_SCL"}, mpn="0603", lcsc="C25804"),
 
     # ---- Optional gyro (cab board only) -------------------------------------
     dict(ref="U5", sym="GradeNode:ICM-42688-P", value="ICM-42688-P",
@@ -141,7 +141,7 @@ PARTS = [
     dict(ref="C14", sym="Device:C", value="100nF 50V", fp="Capacitor_SMD:C_0603_1608Metric",
          pins={"1": "+3V3", "2": "GND"}, mpn="X7R 0603", lcsc="C14663", dnp=True),
     dict(ref="R10", sym="Device:R", value="10k", fp="Resistor_SMD:R_0603_1608Metric",
-         pins={"1": "+3V3", "2": "CS_GYR"}, mpn="0603 (keeps gyro CS idle)", lcsc=LCSC_VERIFY),
+         pins={"1": "+3V3", "2": "CS_GYR"}, mpn="0603 (keeps gyro CS idle)", lcsc="C25804"),
 
     # ---- Mechanical ----------------------------------------------------------
     dict(ref="H1", sym="Mechanical:MountingHole", value="M2", fp="MountingHole:MountingHole_2.2mm_M2", pins={}, mpn="", lcsc=""),
@@ -149,6 +149,18 @@ PARTS = [
     dict(ref="H3", sym="Mechanical:MountingHole", value="M2", fp="MountingHole:MountingHole_2.2mm_M2", pins={}, mpn="", lcsc=""),
     dict(ref="H4", sym="Mechanical:MountingHole", value="M2", fp="MountingHole:MountingHole_2.2mm_M2", pins={}, mpn="", lcsc=""),
 ]
+
+# Manufacturer part numbers as JLCPCB's catalogue lists them (from its BOM match). The JLC BOM
+# uses these as the Comment, so JLC doesn't ask to confirm "10k" vs "0603WAF1002T5E" on every line.
+# R1: JLC's own match was an odd extended part; this MPN is the common UNI-ROYAL one (JLC basic library).
+JLC_MPN = {
+    "C1": "CL31B225KBHNNNE", "C2": "CC0603KRX7R9BB104", "C4": "CL21A226MAQNNNE",
+    "C6": "CL21A106KAYNNNE", "C8": "CL10A105KB8NNNC", "D1": "SMAJ33A", "D2": "PMEG6010CEH,115",
+    "D4": "GL0603UG01", "D5": "NUP2105L", "L1": "SRP4020TA-220M", "R1": "0603WAF1003T5E",
+    "R2": "FRQ0603F3012TS", "R3": "0603WAF1002T5E", "R7": "0603WAF1001T5E", "R8": "0805W8F1200T5E",
+    "U1": "LMR16006XDDCR", "U2": "ESP32-C3-MINI-1-N4", "U3": "SN65HVD230DR", "U4": "SCL3300-D01",
+    "U5": "ICM-42688-P",
+}
 
 POWER_NETS = {"VIN_RAW", "VIN_F", "VIN", "SW", "+3V3", "GND"}
 

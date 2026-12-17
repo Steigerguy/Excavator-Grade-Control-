@@ -9,7 +9,7 @@ import sys
 import zipfile
 
 sys.path.insert(0, os.path.dirname(__file__))
-from design import PARTS  # noqa: E402
+from design import PARTS, JLC_MPN  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRJ = os.path.normpath(os.path.join(HERE, ".."))
@@ -92,7 +92,8 @@ def main():
             for (val, fp, lcsc, fit), g in groups_of(lambda p: placed(p, gyro)):
                 if fit:
                     refs = sorted(g["refs"], key=refkey)
-                    w.writerow([val, ",".join(refs), fp, "" if lcsc == "verify" else lcsc])
+                    mpn = next((JLC_MPN[r] for r in refs if r in JLC_MPN), val)
+                    w.writerow([mpn, ",".join(refs), fp, "" if lcsc == "verify" else lcsc])
 
     # Full BOM with notes, the not-fitted parts and the cab-only gyro.
     def fit_text(p):

@@ -47,12 +47,13 @@ The same board goes on the cab, boom, stick, guide link and tilt bucket. Only th
 - `GradeNode-BOM-full.csv`: every part, with notes and the MPNs.
 - `GradeNode-schematic.pdf`
 
-**Part numbers.** The capacitors, diodes, LED and CAN ESD part carry the LCSC numbers JLCPCB matched on its BOM check,
-plus the ESP32-C3-MINI-1-N4 (**C2838502**) and SN65HVD230DR (**C12084**). The resistors, PTC, inductor, LMR16006 and ICM-42688-P are left blank
-for JLC to match: check each match against the value and package in the full BOM.
-All 100 nF capacitors are the same 50 V X7R part (C14663), so they come out as one line.
+**Part numbers.** The JLC BOMs use the manufacturer part numbers and LCSC numbers that JLCPCB matched on its own BOM check,
+so the lines come up pre-selected. JLC warns ("the comment does not match") whenever the Comment column isn't the exact
+manufacturer part number, which is why the Comment holds the MPN rather than the value. The values are in `GradeNode-BOM-full.csv`.
+Still matched by JLC, so confirm them: **F1** (PTC, 1206, ≥0.35 A hold, ≥30 V) and **R1** (100 kΩ 1 % 0603, pick the Basic part).
+**L1** is a Bourns SRP4020TA-220M on the 4 × 4 mm Sunlord footprint: same size class, check the pads in JLC's preview.
 The SCL3300 often isn't stocked by assembly houses. If so, order it from Mouser or DigiKey and solder it yourself:
-it has gull-wing leads at 1 mm pitch, so it's easy with an iron. Leave U4 unselected in the assembly order in that case.
+it has gull-wing leads at 1 mm pitch, so it's easy with an iron. Leave U4 unselected in the assembly order in that case. (When this was checked, JLC listed it as C22416657 at about C$29 each with no stock.)
 
 In the assembler's preview, **check the rotation of every IC, both diodes and the LED** before paying. Rotation offsets vary between houses.
 
