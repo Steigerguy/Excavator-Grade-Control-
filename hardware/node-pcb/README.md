@@ -38,13 +38,17 @@ The same board goes on the cab, boom, stick, guide link and tilt bucket. Only th
 `fab/` holds the files:
 
 - `GradeNode-gerbers.zip`: upload to the PCB house as is.
-- `GradeNode-BOM.csv` and `GradeNode-CPL.csv`: for assembly. The CPL leaves out the not-fitted parts, J1/J2 and JP1.
+- `GradeNode-BOM.csv` and `GradeNode-CPL.csv`: for JLCPCB assembly. Both hold only the parts the machine places,
+  so the cab-only gyro (U5, C14), J1/J2 and JP1 aren't in them.
+- `GradeNode-BOM-full.csv`: every part, with notes and the MPNs.
 - `GradeNode-schematic.pdf`
 
-**Part numbers.** Only two LCSC numbers are filled in, the ones I'm sure of: ESP32-C3-MINI-1-N4 is **C2838502** and SN65HVD230DR is **C12084**.
-Every other line says `verify`. Pick those parts in the assembler's catalogue from the value, package and MPN columns.
+**Part numbers.** The capacitors, diodes, LED and CAN ESD part carry the LCSC numbers JLCPCB matched on its BOM check,
+plus the ESP32-C3-MINI-1-N4 (**C2838502**) and SN65HVD230DR (**C12084**). The resistors, PTC, inductor and LMR16006 are left blank
+for JLC to match: check each match against the value and package in the full BOM.
+All 100 nF capacitors are the same 50 V X7R part (C14663), so they come out as one line.
 The SCL3300 often isn't stocked by assembly houses. If so, order it from Mouser or DigiKey and solder it yourself:
-it has gull-wing leads at 1 mm pitch, so it's easy with an iron. Leave U4 out of the assembly order in that case.
+it has gull-wing leads at 1 mm pitch, so it's easy with an iron. Leave U4 unselected in the assembly order in that case.
 
 In the assembler's preview, **check the rotation of every IC, both diodes and the LED** before paying. Rotation offsets vary between houses.
 

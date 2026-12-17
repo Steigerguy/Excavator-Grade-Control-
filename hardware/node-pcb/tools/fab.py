@@ -67,10 +67,22 @@ def main():
         m = re.match(r"([A-Z]+)(\d+)", r)
         return (m.group(1), int(m.group(2)))
 
+    ordered = sorted(groups.items(), key=lambda kv: min(map(refkey, kv[1]["refs"])))
+    # Assembly BOM (JLCPCB format): only the parts the machine places, same set as the CPL.
     with open(os.path.join(FAB, "GradeNode-BOM.csv"), "w", newline="") as f:
         w = csv.writer(f)
+        w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
+        for (val, fp, lcsc, fit), g in ordered:
+            if fit != "yes":
+                continue
+            refs = sorted(g["refs"], key=refkey)
+            w.writerow([val, ",".join(refs), fp, "" if lcsc == "verify" else lcsc])
+
+    # Full BOM with notes, the not-fitted parts and the cab-only gyro.
+    with open(os.path.join(FAB, "GradeNode-BOM-full.csv"), "w", newline="") as f:
+        w = csv.writer(f)
         w.writerow(["Comment", "Designator", "Footprint", "Qty", "MPN / notes", "LCSC", "Fit"])
-        for (val, fp, lcsc, fit), g in sorted(groups.items(), key=lambda kv: min(map(refkey, kv[1]["refs"]))):
+        for (val, fp, lcsc, fit), g in ordered:
             refs = sorted(g["refs"], key=refkey)
             w.writerow([val, ",".join(refs), fp, len(refs), "; ".join(g["notes"]), lcsc, fit])
 
