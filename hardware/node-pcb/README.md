@@ -44,6 +44,10 @@ The same board goes on the cab, boom, stick, guide link and tilt bucket. Only th
   if you don't want to hot-air the tiny gyro onto the cab board yourself (an assembler can't fit it to just one board in a batch).
   It costs a few dollars a board. The firmware finds the gyro by itself. On the boom, stick and bucket boards it only helps the
   "moving / still" filtering; the controller uses the cab board's gyro for heading. Always upload the BOM and CPL **as a pair**.
+- The CPL already has JLC's rotation/offset corrections baked in (U1, D5 +180°, U3 −90°, U2 moved 2.7 mm
+  to its pad centre; see `JLC_FIX` in `tools/fab.py`). In JLC's placement preview, check every IC's pink dot
+  sits on the silk pin-1 triangle and every diode's band is on the silk band side; if one is still off,
+  rotate it there (or fix `JLC_FIX` and rerun `tools/fab.py`).
 - `GradeNode-BOM-full.csv`: every part, with notes and the MPNs.
 - `GradeNode-schematic.pdf`
 

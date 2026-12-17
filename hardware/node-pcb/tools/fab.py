@@ -78,6 +78,23 @@ def main():
     # Assembly files (JLCPCB format): BOM and CPL hold the same machine-placed set.
     #   GradeNode-BOM/CPL.csv       gyro (U5, C14) not fitted - fit it on the cab board yourself
     #   GradeNode-BOM/CPL-gyro.csv  gyro fitted on every board (unused on the non-cab boards)
+    # JLC's part models don't all share KiCad's zero rotation / origin. Corrections found
+    # from JLC's assembly preview (pink dot = JLC pin 1 must sit on the silk pin-1 triangle):
+    #   (dx mm, dy mm in board coords, extra rotation deg, counter-clockwise)
+    JLC_FIX = {
+        "U1": (0.0, 0.0, 180.0),   # TSOT-23-6: JLC model is 180 deg from KiCad
+        "D5": (0.0, 0.0, 180.0),   # SOT-23: same
+        "U3": (0.0, 0.0, -90.0),   # SOIC-8: JLC model is 90 deg from KiCad
+        "U2": (-2.7, 0.0, 0.0),    # ESP32-C3-MINI-1: JLC centres on the pads, not the body
+    }
+
+    def jlc(r):
+        dx, dy, dr = JLC_FIX.get(r["Ref"], (0.0, 0.0, 0.0))
+        x = float(r["PosX"]) + dx
+        y = float(r["PosY"]) - dy
+        rot = (float(r["Rot"]) + dr) % 360.0
+        return f"{x:.6f}mm", f"{y:.6f}mm", f"{rot:.6f}"
+
     for suffix, gyro in (("", False), ("-gyro", True)):
         refs_placed = {p["ref"] for p in PARTS if placed(p, gyro)}
         with open(os.path.join(FAB, f"GradeNode-CPL{suffix}.csv"), "w", newline="") as f:
@@ -85,7 +102,8 @@ def main():
             w.writerow(["Designator", "Mid X", "Mid Y", "Layer", "Rotation"])
             for r in rows:
                 if r["Ref"] in refs_placed:
-                    w.writerow([r["Ref"], r["PosX"] + "mm", r["PosY"] + "mm", "Top", r["Rot"]])
+                    x, y, rot = jlc(r)
+                    w.writerow([r["Ref"], x, y, "Top", rot])
         with open(os.path.join(FAB, f"GradeNode-BOM{suffix}.csv"), "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["Comment", "Designator", "Footprint", "LCSC Part #"])
