@@ -1,0 +1,24 @@
+Comment,Designator,Footprint,Qty,MPN / notes,LCSC,Fit
+simpleRTK2B,A1,Arduino_Uno_Shield,1,"ArduSimple simpleRTK2B. Female headers 1x10, 2x 1x8, 1x6 (Arduino R3 set)",,hand solder
+2.2uF 50V,C1,C_1206_3216Metric,1,X7R 1206 50V,C50254,JLC (SMD)
+100nF 50V,"C2,C4,C9,C10",C_0603_1608Metric,4,X7R 0603 50V; X7R 0603,C14663,JLC (SMD)
+22uF 10V,C3,C_0805_2012Metric,1,X5R 0805 10V,C45783,JLC (SMD)
+SMAJ33A,D1,D_SMA,1,"SMAJ33A (unidirectional, K=pad1)",C7544678,JLC (SMD)
+PMEG6010CEH,"D2,D3",D_SOD-123F,2,PMEG6010CEH 60V 1A (reverse polarity); PMEG6010CEH: 5 V -> DevKit (lets the DevKit's USB be plugged in with 12 V on),C110797,JLC (SMD)
+green,D4,LED_0603_1608Metric,1,0603 green LED (5 V on),C51933293,JLC (SMD)
+NUP2105L,D5,SOT-23,1,NUP2105LT1G (CAN ESD),C284104,JLC (SMD)
+PTC 750mA,"F1,F2",Fuse_1206_3216Metric,2,"PTC 1206 0.75A hold / 1.5A trip, 30V; PTC 1206 0.75A hold: 12 V to the nodes",C56390849,JLC (SMD)
+12V IN,J1,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",1,"Phoenix MKDS 1,5/2-5,08 (1715721) or any 5.08 mm 2-way",,hand solder
+CAN BUS,J2,"TerminalBlock_Phoenix_MKDS-1,5-4-5.08_1x04_P5.08mm_Horizontal",1,"Phoenix MKDS 1,5/4-5,08 (1715747). 1 = 12V out, 2 = GND, 3 = CANH, 4 = CANL",,hand solder
+SWING,J3,"TerminalBlock_Phoenix_MKDS-1,5-3-5.08_1x03_P5.08mm_Horizontal",1,"Phoenix MKDS 1,5/3-5,08 (1715734). 1 = 5V, 2 = GND, 3 = signal 0-5 V",,hand solder
+GNSS2,J4,"TerminalBlock_Phoenix_MKDS-1,5-4-5.08_1x04_P5.08mm_Horizontal",1,"Phoenix MKDS 1,5/4-5,08 (1715747). 1 = 5V, 2 = GND, 3 = TX (to GNSS RX), 4 = RX (from GNSS TX)",,hand solder
+QWIIC,J5,JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal,1,JST SM04B-SRSS-TB: STEMMA QT / Qwiic (BNO085),C160404,JLC (SMD)
+I2C,J6,PinHeader_1x04_P2.54mm_Vertical,1,2.54 mm header (any breakout: VIN GND SCL SDA),,hand solder
+5V>VIN,JP1,SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm,1,bridge only if the shield needs power on Arduino VIN,,solder jumper (leave open)
+3V3,JP2,SolderJumper-2_P1.3mm_Open_RoundedPad1.0x1.5mm,1,bridge only if the shield needs 3.3 V from the Arduino 3V3 pin,,solder jumper (leave open)
+1k,"R1,R2,R3,R4,R9",R_0603_1608Metric,5,0603; 0603 (Arduino D0 -> ESP32 RX2 GPIO16); 0603 (ESP32 TX2 GPIO17 -> Arduino D1); 0603 (GNSS2 TX -> ESP32 GPIO32); 0603 (ESP32 GPIO33 -> GNSS2 RX),C21190,JLC (SMD)
+10k,"R5,R6",R_0603_1608Metric,2,0603,C25804,JLC (SMD)
+120R,R8,R_0805_2012Metric,1,"0805 1% (bus terminator, controller end)",C17437,JLC (SMD)
+TSR 1-2450,U1,Converter_DCDC_TRACO_TSR-1_THT,1,"TRACO TSR 1-2450 (6.5-36 V in, 5 V 1 A)",,hand solder
+ESP32-DevKitC,U2,DevKitC_38,1,"Espressif ESP32-DevKitC-32E (38 pin, WROOM). 2x 1x19 2.54 mm female headers",,hand solder
+SN65HVD230DR,U3,SOIC-8_3.9x4.9mm_P1.27mm,1,SN65HVD230DR,C12084,JLC (SMD)

@@ -39,6 +39,10 @@ cut/fill on a tablet.
 and a 9–36 V supply on one 50 × 30 mm board (4 × M2 holes, USB-C for programming), one per link, with 12 V and CAN in on 4 wires. The cab board also carries an ICM-42688 gyro
 for fast swing heading. Flash it with `pio run -e node_c3`. Everything below about breakout boards still works if you'd rather hand-wire.
 
+**In the cab: the GradeCab board** ([`hardware/cab-pcb`](hardware/cab-pcb/README.md)). A carrier for the controller:
+an ESP32-DevKitC and an ArduSimple simpleRTK2B plug in, the Adafruit BNO085 connects on a STEMMA QT cable, and the board
+has the 12 V supply, CAN, the boom swing input and a second GNSS port (for a UM982 dual-antenna receiver later).
+
 | Qty | Part | Notes |
 |---|---|---|
 | 4 | ESP32 dev board (ESP32-WROOM, e.g. DevKitC) | Controller, cab node, boom node, stick box |
@@ -238,4 +242,5 @@ firmware/
   src/controller/     controller: CAN, F9P link, NTRIP client, 2D/3D logic, WiFi, tablet web UI
   test/               unit tests
 hardware/node-pcb/    GradeNode PCB: KiCad schematic + layout, gerbers, BOM/CPL, generator scripts
+hardware/cab-pcb/     GradeCab carrier (DevKitC + simpleRTK2B + CAN): KiCad files, gerbers, BOM/CPL
 ```

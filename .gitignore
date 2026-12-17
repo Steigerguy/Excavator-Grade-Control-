@@ -10,3 +10,7 @@ hardware/node-pcb/*.dsn
 hardware/node-pcb/*.ses
 hardware/node-pcb/fab/gerbers/
 __pycache__/
+hardware/cab-pcb/logs/
+hardware/cab-pcb/*.dsn
+hardware/cab-pcb/*.ses
+hardware/cab-pcb/fab/gerbers/
